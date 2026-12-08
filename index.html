@@ -37,7 +37,7 @@ a{color:var(--ink);text-decoration-color:var(--yel);text-decoration-thickness:3p
 </style>
 <header class="top"><div class="top-in">
   <h1>Berlín, barrio a barrio</h1>
-  <p>Diez Ortsteile céntricos sobre un plano hecho con límites oficiales, metro real y calles exactas.</p>
+  <div class="bsel"><label class="sr" for="bq">Elegir barrio</label><input id="bq" type="search" placeholder="Buscar barrio…" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="blist" disabled><ul id="blist" role="listbox" aria-label="Barrios de Berlín" hidden></ul></div>
 </div></header>
 <nav class="tabs" role="tablist" aria-label="Secciones">
   <button class="tab" role="tab" id="t-mirar" aria-controls="p-mirar" data-tab="mirar">Mirar el mapa</button>
@@ -260,6 +260,22 @@ textarea{min-height:84px;resize:vertical}
 </div>
 </main>
 <style>
+.top-in{align-items:center}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.bsel{position:relative;width:min(340px,100%);margin-left:auto}
+#bq{width:100%;min-height:44px;padding:0 14px 0 40px;border-radius:12px;border:2px solid var(--yelink);background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%231a1700' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M20 20l-4.6-4.6'/%3E%3C/svg%3E") no-repeat 13px 50%;color:#1a1700;font-size:16px;font-weight:500}
+#bq:focus{outline:3px solid var(--ink);outline-offset:2px}
+#blist{position:absolute;z-index:50;top:calc(100% + 6px);left:0;right:0;max-height:min(60vh,440px);overflow:auto;margin:0;padding:6px;list-style:none;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.22)}
+#blist li{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:9px 10px;border-radius:8px;cursor:pointer}
+#blist li small{color:var(--mute);font-size:12.5px;text-align:right}
+#blist li b{font-weight:600}
+#blist li.act,#blist li:hover{background:color-mix(in srgb,var(--yel) 35%,transparent)}
+#blist li.none{color:var(--mute);cursor:default}
+#blist li .fc{display:inline-block;margin-left:6px;width:8px;height:8px;border-radius:50%;background:var(--ink);vertical-align:middle}
+@media(max-width:600px){.bsel{width:100%;margin:6px 0 0}}
+</style>
+
+<style>
 /* layout: one tab, one thing */
 body[data-tab] .main{grid-template-columns:minmax(0,1fr)}
 body[data-tab=filtrar] .planbox{display:none}
@@ -314,7 +330,7 @@ const SRC=[
   info:[['Origen','GTFS del VBB'],['Copia usada','vbb-stations 9.6.0, 10 nov 2026'],['Licencia','ISC (paquete)']],
   links:[['https://github.com/derhuerst/vbb-stations','vbb-stations en GitHub',''],['https://unternehmen.vbb.de/en/digital-services/datasets','Datos originales del VBB','']]},
  {id:'bbb',t:'Calles, agua y verde',d:'Base de datos de calles BBBike, convertida a coordenadas GPS',lay:[['hh','Avenidas principales','hh'],['h','Calles principales','h'],['sn','Calles secundarias','sn'],['rdl','Nombres de avenidas','text'],['wat','Ríos, canales y lagos','wat'],['grn','Parques, bosques y cementerios','grn'],['gly','Monumentos dibujados','dot']],
-  info:[['Origen','BBBike, de Slaven Rezić'],['Licencia','GNU GPL v2'],['Copia usada','Archivos strassen, wasserstrassen, flaechen y sehenswuerdigkeit, 5 dic 2026'],['Precisión','Conversión propia con 246 estaciones comunes; frente a 697 andenes oficiales, la mitad a menos de 26 m y el 75 % a menos de 52 m']],
+  info:[['Origen','BBBike, de Slaven Rezić'],['Cobertura','Toda Berlín: avenidas, calles principales, agua y parques grandes. Las calles secundarias y los parques pequeños se dibujan solo en el centro, para que el plano cargue rápido'],['Licencia','GNU GPL v2'],['Copia usada','Archivos strassen, wasserstrassen, flaechen y sehenswuerdigkeit, 5 dic 2026'],['Precisión','Conversión propia con 246 estaciones comunes; frente a 697 andenes oficiales, la mitad a menos de 26 m y el 75 % a menos de 52 m']],
   links:[['https://github.com/eserte/bbbike/tree/master/data','Datos de BBBike','Archivos originales'],['https://github.com/eserte/bbbike/blob/master/data/README','Formato y licencia',''],['https://www.bbbike.de/','bbbike.de','']]},
  {id:'lib',t:'Hitos',d:'Puntos de interés seleccionados; cada uno con su propia fuente',lay:[['hit','Hitos','dot']],info:[],links:[],lib:true}
 ];
@@ -387,7 +403,7 @@ function build(){
   svg.innerHTML=s;
   document.getElementById('legend').innerHTML=uLines.map(l=>'<span><i class="lu" style="background:'+ULC[l]+(l==='U4'?';color:#1a1700':'')+'">'+l+'</i></span>').join('')+
    '<span><i class="lsw" style="background:repeating-linear-gradient(90deg,var(--sbahn) 0 4px,#fff 4px 6px,var(--sbahn) 6px 9px);height:6px"></i>S-Bahn</span><span><i class="lsw" style="background:var(--shh);outline:1.5px solid var(--shhc)"></i>Avenida principal</span><span><i class="lsw" style="background:transparent;border-top:3px solid var(--ink)"></i>Límite oficial</span><span><i class="dotk"></i>Hito</span>';
-  vb={...full};applyLayers();
+  {const fp=D.hoods.filter(h=>h.f).flatMap(h=>h.r.flat()),fx=fp.map(p=>p[0]),fy=fp.map(p=>p[1]);const A=(svg.clientHeight||600)/(svg.clientWidth||800),cx=(Math.min(...fx)+Math.max(...fx))/2,cy=(Math.min(...fy)+Math.max(...fy))/2,w=Math.max(Math.max(...fx)-Math.min(...fx)+1800,(Math.max(...fy)-Math.min(...fy)+1800)/A);vb={x:cx-w/2,y:cy-w*A/2,w,h:w*A}}applyLayers();
 }
 
 function mpp(){return vb.w/(svg.clientWidth||800)}
@@ -453,7 +469,7 @@ function clearSel(){if(!D)return;hiStation(-1);hiLine(null);svg.querySelector('#
 function nearTxt(p){const[t,d]=nearest(p);return t?fmtM(d)+' de '+esc(t.t)+' '+esc(t.n):'—'}
 function back(){const k=K.find(b=>b.id===cur);return k?'<button class="back" data-back="1">← Volver a '+esc(k.ot)+'</button>':''}
 function showBarrio(id,zoom){
-  const k=K.find(b=>b.id===id)||K[2];cur=k.id;sel={kind:'barrio',id:k.id};renderChips();
+  const k=K.find(b=>b.id===id)||K[2];cur=k.id;{const q=document.getElementById('bq');if(q&&document.activeElement!==q&&D)q.value=k.ot}sel={kind:'barrio',id:k.id};renderChips();
   if(!D){info.innerHTML='<div class="sh-head"><h2>'+esc(k.ot)+'</h2><p class="tag">'+esc(k.tag)+'</p></div>';return}
   clearSel();setHood(k.ot);renderPts();
   const h=hoodByName[k.ot];if(zoom)fitPts(h.r.flat());
@@ -505,7 +521,12 @@ function showHood(n){
   const k=K.find(b=>b.ot===n);if(k)return showBarrio(k.id,true);
   const h=hoodByName[n];sel={kind:'hood',id:n};clearSel();setHood(n);renderChips();fitPts(h.r.flat());
   const stIn=stations.filter(t=>{let c=0;for(const r of h.r)if(inRing(r,t.p[0],t.p[1]))c++;return c%2});
-  info.innerHTML='<div class="sh-head"><p class="kicker">Ortsteil oficial · fuera de la selección</p><h2>'+esc(n)+'</h2></div><div class="stats"><div class="stat"><b>'+(h.area/1e6).toFixed(1).replace('.',',')+' km²</b><span>superficie dentro del plano</span></div><div class="stat"><b>'+stIn.length+'</b><span>estaciones dentro del límite</span></div></div><div class="sh-body"><p class="note">No forma parte de los diez barrios estudiados; se muestra su límite oficial como referencia.</p></div>';
+  const nU=stIn.filter(t=>t.t!=='S').length,nS=stIn.filter(t=>t.t!=='U').length,hs=hitosOf(n);
+  info.innerHTML='<div class="sh-head"><p class="kicker">Barrio · Ortsteil oficial'+(h.b?' · Bezirk '+esc(h.b):'')+'</p><h2>'+esc(n)+'</h2>'+(h.b?'<p class="tag">Distrito de '+esc(h.b)+'</p>':'')+'</div>'+
+  '<div class="stats"><div class="stat"><b>'+((h.a||h.area)/1e6).toFixed(1).replace('.',',')+' km²</b><span>superficie oficial</span></div><div class="stat"><b>'+nU+' U · '+nS+' S</b><span>estaciones dentro del límite</span></div>'+
+  (AA&&AA.p?'<div class="stat"><b>'+fmtM(dist(h.lp,AA.p))+'</b><span>del centro del barrio al Auswärtiges Amt</span></div>':'<div class="stat"><b>'+hs.length+'</b><span>hitos</span></div>')+'</div>'+
+  '<div class="sh-body">'+(hs.length?'<h3>Hitos</h3><ol class="items">'+hs.map((p,i)=>'<li><button class="it" data-p="'+esc(p.id)+'"><span class="num">'+(i+1)+'</span><span><strong>'+esc(p.n)+'</strong><small>'+esc(p.d)+'</small></span></button></li>').join('')+'</ol>':'')+
+  '<p class="note">Ficha básica con datos oficiales: límite y superficie del catastro ALKIS y estaciones del VBB. Los diez barrios del centro tienen ficha completa, con precios estimados y descripción.</p></div>';
 }
 function showAA(){
 }
@@ -575,14 +596,14 @@ function setPts(arr){PTS=arr;if(D){PTS.forEach(p=>{p._xy=ptXY(p);p._h=ptHood(p)}
 const seedArr=Object.entries(SEED).map(([id,d])=>Object.assign({id},d));
 const startId=location.hash.slice(1),hasStart=K.some(k=>k.id===startId);
 showTab(TABS.includes(startId)?startId:'mirar');showBarrio(hasStart?startId:'moabit',false);setAccess();
-load().then(d=>{D=d;build();document.getElementById('loading').remove();setPts(PTS.length?PTS:seedArr);paint();showBarrio(cur,hasStart);if(tab==='filtrar')renderGroups();if(tab==='biblioteca')renderLib()}).catch(()=>{document.getElementById('loading').textContent='No se pudo cargar el plano. Recarga la página.'});
+load().then(d=>{D=d;build();if(window.initBarrios)initBarrios();document.getElementById('loading').remove();setPts(PTS.length?PTS:seedArr);paint();showBarrio(cur,hasStart);if(tab==='filtrar')renderGroups();if(tab==='biblioteca')renderLib()}).catch(()=>{document.getElementById('loading').textContent='No se pudo cargar el plano. Recarga la página.'});
 window.addEventListener('hashchange',route);
 
 (()=>{
   const st=document.querySelector('.stage'),inf=document.getElementById('info');
   const w=document.createElement('div');w.className='popwrap';w.hidden=true;
   w.innerHTML='<button class="popx" type="button" aria-label="Cerrar">×</button>';w.appendChild(inf);st.appendChild(w);
-  const open=v=>{w.hidden=!v;if(!v)inf.scrollTop=0};
+  const open=v=>{w.hidden=!v;if(!v)inf.scrollTop=0};window.openPop=open;
   w.querySelector('.popx').addEventListener('click',()=>{open(false);clearSel()});
   const isB=()=>K.some(k=>'#'+k.id===location.hash);
   open(isB());
@@ -592,6 +613,33 @@ window.addEventListener('hashchange',route);
   const _st=showTab;showTab=function(t){_st(t);document.body.dataset.tab=t};
   document.body.dataset.tab=tab;
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!w.hidden){open(false);clearSel()}});
+})();
+
+
+(()=>{
+  const q=document.getElementById('bq'),ul=document.getElementById('blist');
+  const nrm=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/ß/g,'ss');
+  let all=[],shown=[],act=-1;
+  const KN=new Set(K.map(k=>k.ot));
+  const draw=all0=>{const t=all0===true?'':nrm(q.value.trim());shown=!t?all.slice():all.map(h=>{const a=nrm(h.n),b=nrm(h.b||'');return[h,a.startsWith(t)?0:a.split(/[\s-]/).some(w=>w.startsWith(t))?1:a.includes(t)?2:b.includes(t)?3:9]}).filter(x=>x[1]<9).sort((x,y)=>x[1]-y[1]||x[0].n.localeCompare(y[0].n,'de')).map(x=>x[0]);act=shown.length?0:-1;
+    ul.innerHTML=shown.length?shown.map((h,i)=>'<li role="option" id="bo'+i+'" data-n="'+esc(h.n)+'"'+(i===act?' class="act" aria-selected="true"':'')+'><b>'+esc(h.n)+(KN.has(h.n)?'<i class="fc" title="Ficha completa"></i>':'')+'</b><small>'+esc(h.b||'')+'</small></li>').join(''):'<li class="none">Ningún barrio coincide</li>';
+    q.setAttribute('aria-activedescendant',act>=0?'bo'+act:'')};
+  const openL=v=>{ul.hidden=!v;q.setAttribute('aria-expanded',v)};
+  const mark=()=>{ul.querySelectorAll('li[role=option]').forEach((li,i)=>{li.classList.toggle('act',i===act);li.setAttribute('aria-selected',i===act)});const li=ul.querySelector('.act');if(li)li.scrollIntoView({block:'nearest'});q.setAttribute('aria-activedescendant',act>=0?'bo'+act:'')};
+  const pick=n=>{q.value=n;openL(false);q.blur();const k=K.find(b=>b.ot===n);
+    if(k){if(location.hash.slice(1)===k.id){showTab('mirar');showBarrio(k.id,true)}else location.hash=k.id}
+    else{if(TABS.includes(location.hash.slice(1)))history.replaceState(null,'',location.pathname+location.search);showTab('mirar');showHood(n)}
+    if(window.openPop)openPop(true)};
+  window.initBarrios=()=>{all=D.hoods.map(h=>({n:h.n,b:h.b})).sort((a,b)=>a.n.localeCompare(b.n,'de'));q.disabled=false};
+  q.addEventListener('focus',()=>{q.select();draw(true);openL(true)});
+  q.addEventListener('input',()=>{draw();openL(true)});
+  q.addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'){e.preventDefault();if(ul.hidden){draw();openL(true)}else if(act<shown.length-1){act++;mark()}}
+    else if(e.key==='ArrowUp'){e.preventDefault();if(act>0){act--;mark()}}
+    else if(e.key==='Enter'){e.preventDefault();if(act>=0&&shown[act])pick(shown[act].n)}
+    else if(e.key==='Escape'){openL(false)}});
+  ul.addEventListener('mousedown',e=>{const li=e.target.closest('li[data-n]');if(li){e.preventDefault();pick(li.dataset.n)}});
+  q.addEventListener('blur',()=>setTimeout(()=>openL(false),120));
 })();
 
 }

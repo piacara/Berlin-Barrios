@@ -1,6 +1,6 @@
 # Berlín, barrio a barrio
 
-Plano interactivo de diez Ortsteile céntricos de Berlín: límites oficiales, U-Bahn y S-Bahn reales, calles principales, agua, parques y hitos con su fuente.
+Plano interactivo de los 97 Ortsteile de Berlín, con buscador de barrios y ficha completa para diez barrios céntricos: límites oficiales, U-Bahn y S-Bahn reales, calles principales, agua, parques y hitos con su fuente.
 
 Página estática: `index.html` + `mapdata.json`. No usa base de datos ni recoge datos de quien la visita.
 
