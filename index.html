@@ -259,6 +259,23 @@ textarea{min-height:84px;resize:vertical}
 </style>
 </div>
 </main>
+<style>
+/* layout: one tab, one thing */
+body[data-tab] .main{grid-template-columns:minmax(0,1fr)}
+body[data-tab=filtrar] .planbox{display:none}
+body[data-tab=mirar] .side{display:none}
+body[data-tab=mirar] .planbox{position:relative;top:0}
+body[data-tab=mirar] .stage{height:calc(100vh - 170px);min-height:440px}
+body[data-tab=filtrar] .side{max-width:980px;margin:0 auto;width:100%}
+.popwrap{position:absolute;top:64px;left:12px;width:min(420px,calc(100% - 24px));max-height:calc(100% - 130px);display:flex;flex-direction:column;z-index:5}
+.popwrap[hidden]{display:none}
+.popwrap #info{overflow:auto;box-shadow:0 8px 28px rgba(0,0,0,.2)}
+.popx{position:absolute;top:8px;right:8px;z-index:1;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:22px;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.popwrap .sh-head{padding-right:52px}
+.stats .stat:last-child:nth-child(3n+2){grid-column:span 2}
+@media(max-width:900px){body[data-tab=mirar] .stage{height:calc(100vh - 210px);min-height:380px}.popwrap{top:auto;bottom:10px;left:8px;width:calc(100% - 16px);max-height:58%}}
+</style>
+
 <footer style="max-width:1440px;margin:0 auto;padding:0 max(3vw,16px) 32px;color:var(--mute);font-size:13px">Límites: ALKIS Berlin (Geoportal Berlin). Metro: VBB GTFS. Calles, agua y parques: BBBike (GPL v2). Detalle y enlaces en «Filtrar fuentes».</footer>
 
 <script>
@@ -560,6 +577,23 @@ const startId=location.hash.slice(1),hasStart=K.some(k=>k.id===startId);
 showTab(TABS.includes(startId)?startId:'mirar');showBarrio(hasStart?startId:'moabit',false);setAccess();
 load().then(d=>{D=d;build();document.getElementById('loading').remove();setPts(PTS.length?PTS:seedArr);paint();showBarrio(cur,hasStart);if(tab==='filtrar')renderGroups();if(tab==='biblioteca')renderLib()}).catch(()=>{document.getElementById('loading').textContent='No se pudo cargar el plano. Recarga la página.'});
 window.addEventListener('hashchange',route);
+
+(()=>{
+  const st=document.querySelector('.stage'),inf=document.getElementById('info');
+  const w=document.createElement('div');w.className='popwrap';w.hidden=true;
+  w.innerHTML='<button class="popx" type="button" aria-label="Cerrar">×</button>';w.appendChild(inf);st.appendChild(w);
+  const open=v=>{w.hidden=!v;if(!v)inf.scrollTop=0};
+  w.querySelector('.popx').addEventListener('click',()=>{open(false);clearSel()});
+  const isB=()=>K.some(k=>'#'+k.id===location.hash);
+  open(isB());
+  document.getElementById('plan').addEventListener('click',e=>{if(moved||!D)return;if(e.target.closest('.pt,.stn,.gl,.lhit,.hood,.aa'))open(true)});
+  window.addEventListener('hashchange',()=>{if(isB())open(true)});
+  inf.addEventListener('click',e=>{if(e.target.closest('[data-back],.it'))open(true)});
+  const _st=showTab;showTab=function(t){_st(t);document.body.dataset.tab=t};
+  document.body.dataset.tab=tab;
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!w.hidden){open(false);clearSel()}});
+})();
+
 }
 </script>
 </body>
