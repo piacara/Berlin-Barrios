@@ -330,7 +330,7 @@ const SRC=[
   info:[['Origen','GTFS del VBB'],['Copia usada','vbb-stations 9.6.0, 10 nov 2026'],['Licencia','ISC (paquete)']],
   links:[['https://github.com/derhuerst/vbb-stations','vbb-stations en GitHub',''],['https://unternehmen.vbb.de/en/digital-services/datasets','Datos originales del VBB','']]},
  {id:'bbb',t:'Calles, agua y verde',d:'Base de datos de calles BBBike, convertida a coordenadas GPS',lay:[['hh','Avenidas principales','hh'],['h','Calles principales','h'],['sn','Calles secundarias','sn'],['rdl','Nombres de avenidas','text'],['wat','Ríos, canales y lagos','wat'],['grn','Parques, bosques y cementerios','grn'],['gly','Monumentos dibujados','dot']],
-  info:[['Origen','BBBike, de Slaven Rezić'],['Cobertura','Toda Berlín: avenidas, calles principales, agua y parques grandes. Las calles secundarias y los parques pequeños se dibujan solo en el centro, para que el plano cargue rápido'],['Licencia','GNU GPL v2'],['Copia usada','Archivos strassen, wasserstrassen, flaechen y sehenswuerdigkeit, 5 dic 2026'],['Precisión','Conversión propia con 246 estaciones comunes; frente a 697 andenes oficiales, la mitad a menos de 26 m y el 75 % a menos de 52 m']],
+  info:[['Origen','BBBike, de Slaven Rezić'],['Cobertura','Plano general de toda Berlín con avenidas, metro, agua y parques grandes. Las calles principales y secundarias, plazas, cementerios y parques pequeños de cada barrio se cargan al elegirlo, para que el plano sea ágil'],['Licencia','GNU GPL v2'],['Copia usada','Archivos strassen, wasserstrassen, flaechen y sehenswuerdigkeit, 5 dic 2026'],['Precisión','Conversión propia con 246 estaciones comunes; frente a 697 andenes oficiales, la mitad a menos de 26 m y el 75 % a menos de 52 m']],
   links:[['https://github.com/eserte/bbbike/tree/master/data','Datos de BBBike','Archivos originales'],['https://github.com/eserte/bbbike/blob/master/data/README','Formato y licencia',''],['https://www.bbbike.de/','bbbike.de','']]},
  {id:'lib',t:'Hitos',d:'Puntos de interés seleccionados; cada uno con su propia fuente',lay:[['hit','Hitos','dot']],info:[],links:[],lib:true}
 ];
@@ -406,6 +406,17 @@ function build(){
   {const fp=D.hoods.filter(h=>h.f).flatMap(h=>h.r.flat()),fx=fp.map(p=>p[0]),fy=fp.map(p=>p[1]);const A=(svg.clientHeight||600)/(svg.clientWidth||800),cx=(Math.min(...fx)+Math.max(...fx))/2,cy=(Math.min(...fy)+Math.max(...fy))/2,w=Math.max(Math.max(...fx)-Math.min(...fx)+1800,(Math.max(...fy)-Math.min(...fy)+1800)/A);vb={x:cx-w/2,y:cy-w*A/2,w,h:w*A}}applyLayers();
 }
 
+const DET={};
+function loadDet(n){const h=hoodByName[n];if(!D||!D.det||!h||DET[n])return;DET[n]=1;
+  fetch('det/'+h.s+'.json').then(r=>r.ok?r.json():Promise.reject()).then(x=>{
+    const g=id=>svg.querySelector('#'+id);
+    g('L-grn').insertAdjacentHTML('afterbegin','<path class="ce" d="'+multi(x.cem,true)+'"/>');
+    g('L-grn').insertAdjacentHTML('beforeend','<path class="gr" d="'+multi(x.green,true)+'"/>');
+    g('L-wat').insertAdjacentHTML('afterbegin','<path class="wp" d="'+multi(x.waterPoly,true)+'"/>');
+    g('L-sn').insertAdjacentHTML('beforeend','<path class="s sn" d="'+multi(x.N)+'"/>');
+    g('L-h').insertAdjacentHTML('afterbegin','<path class="s shc" d="'+multi(x.H)+'"/>');
+    g('L-h').insertAdjacentHTML('beforeend','<path class="s sh" d="'+multi(x.H)+'"/>');
+    paint()}).catch(()=>{DET[n]=0})}
 function mpp(){return vb.w/(svg.clientWidth||800)}
 function paint(){
   if(!vb)return;
@@ -472,7 +483,7 @@ function showBarrio(id,zoom){
   const k=K.find(b=>b.id===id)||K[2];cur=k.id;{const q=document.getElementById('bq');if(q&&document.activeElement!==q&&D)q.value=k.ot}sel={kind:'barrio',id:k.id};renderChips();
   if(!D){info.innerHTML='<div class="sh-head"><h2>'+esc(k.ot)+'</h2><p class="tag">'+esc(k.tag)+'</p></div>';return}
   clearSel();setHood(k.ot);renderPts();
-  const h=hoodByName[k.ot];if(zoom)fitPts(h.r.flat());
+  const h=hoodByName[k.ot];loadDet(k.ot);if(zoom)fitPts(h.r.flat());
   const stIn=stations.filter(t=>{let c=0;for(const r of h.r)if(inRing(r,t.p[0],t.p[1]))c++;return c%2});
   const nU=stIn.filter(t=>t.t!=='S').length,nS=stIn.filter(t=>t.t!=='U').length;
   const hs=hitosOf(k.ot),ps=sortedPts().filter(p=>p.t==='prop'&&p._h===k.ot);
@@ -519,7 +530,7 @@ function showGlyph(i){
 }
 function showHood(n){
   const k=K.find(b=>b.ot===n);if(k)return showBarrio(k.id,true);
-  const h=hoodByName[n];sel={kind:'hood',id:n};clearSel();setHood(n);renderChips();fitPts(h.r.flat());
+  const h=hoodByName[n];loadDet(n);sel={kind:'hood',id:n};clearSel();setHood(n);renderChips();fitPts(h.r.flat());
   const stIn=stations.filter(t=>{let c=0;for(const r of h.r)if(inRing(r,t.p[0],t.p[1]))c++;return c%2});
   const nU=stIn.filter(t=>t.t!=='S').length,nS=stIn.filter(t=>t.t!=='U').length,hs=hitosOf(n);
   info.innerHTML='<div class="sh-head"><p class="kicker">Barrio · Ortsteil oficial'+(h.b?' · Bezirk '+esc(h.b):'')+'</p><h2>'+esc(n)+'</h2>'+(h.b?'<p class="tag">Distrito de '+esc(h.b)+'</p>':'')+'</div>'+
@@ -532,7 +543,7 @@ function showAA(){
 }
 
 /* ---------- filter panel ---------- */
-function layerCount(k){if(!D)return'';if(k==='stn')return stations.length;if(k==='hit')return PTS.filter(p=>p.t==='hito').length;if(k==='prop')return PTS.filter(p=>p.t==='prop').length;if(k==='hb'||k==='hl')return D.hoods.length;if(k==='gly')return GLYPHS.length;if(k==='hh')return D.streets.HH.length+' tramos';if(k==='h')return D.streets.H.length+' tramos';if(k==='sn')return D.streets.N.length+' tramos';if(k==='rdl')return D.labels.length;return''}
+function layerCount(k){if(!D)return'';if(k==='stn')return stations.length;if(k==='hit')return PTS.filter(p=>p.t==='hito').length;if(k==='prop')return PTS.filter(p=>p.t==='prop').length;if(k==='hb'||k==='hl')return D.hoods.length;if(k==='gly')return GLYPHS.length;if(k==='hh')return D.streets.HH.length+' tramos';if(k==='h'||k==='sn')return D.det?'al elegir un barrio':D.streets[k==='h'?'H':'N'].length+' tramos';if(k==='rdl')return D.labels.length;return''}
 function swatch(k,kind){if(ULC[k])return'background:'+ULC[k];if(k==='sb')return'background:repeating-linear-gradient(90deg,var(--sbahn) 0 5px,#fff 5px 7px)';if(k==='hh')return'background:var(--shh);outline:1.5px solid var(--shhc)';if(k==='h')return'background:var(--sh);outline:1.5px solid var(--shc)';if(k==='sn')return'background:var(--sn);outline:1px solid var(--line)';if(k==='wat')return'background:var(--water)';if(k==='grn')return'background:var(--green)';if(k==='hb')return'background:transparent;border-top:3px solid var(--ink);height:0';if(k==='prop')return'background:var(--flat);width:14px;height:14px';if(k==='aa')return'background:#fff;border:3px solid var(--flat);width:14px;height:14px;border-radius:50%';if(k==='hit'||k==='stn'||k==='gly')return'background:var(--ink);width:14px;height:14px;border-radius:50%';return'background:var(--line);height:4px'}
 function renderGroups(){
   const areas=D?K.map(k=>{const h=hoodByName[k.ot];const a=h.area/1e6,r=AREAREF[k.ot];return'<tr><td>'+esc(k.ot)+'</td><td class="r">'+a.toFixed(2).replace('.',',')+'</td><td class="r">'+String(r).replace('.',',')+'</td><td class="r">'+((a/r-1)*100).toFixed(1).replace('.',',')+' %</td></tr>'}).join(''):'';
