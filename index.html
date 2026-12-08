@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Berlín, barrio a barrio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a precise, calm map that still feels like Berlin, never a tourist brochure.
+   IDEA: the classic Berlin Stadtplan (Falk/BVG): cream paper, yellow main roads, line-coloured U-Bahn, official district borders.
+   PICTURE: an illustrated, zoomable plan built only from real geodata; it stays on screen while the side panel changes by tab.
+   COLOUR and TYPE: paper cream, ink, BVG yellow lead; official line colours; Barlow Condensed titles, Barlow text.
+   LAYOUT: slim yellow band, ink tab bar, sticky plan left and tab panel right; plan then panel below 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf6,#131312);--ink:light-dark(#171613,#f1efe8);--mute:light-dark(#625f57,#a9a69c);--line:light-dark(#e2ddd0,#2e2d2a);--card:light-dark(#fff,#1b1b19);--yel:#f0d722;--yelink:#1a1700;--paper:light-dark(#f4efe2,#1d1c19);--zone:light-dark(rgba(0,0,0,.045),rgba(255,255,255,.035));--water:light-dark(#a9d3ec,#2b5670);--waterl:light-dark(#86bfe0,#3a6c88);--green:light-dark(#cfe3b4,#2c4123);--forest:light-dark(#bcd8a0,#27391f);--cem:light-dark(#d9e2cd,#2e3529);--sn:light-dark(#fffdf7,#34322d);--sh:light-dark(#ffffff,#46433c);--shc:light-dark(#d8cdb2,#22211e);--shh:light-dark(#ffe28a,#6b5a1e);--shhc:light-dark(#d4a640,#2a2410);--halo:light-dark(#f4efe2,#1d1c19);--flat:#d6342b;--sbahn:#008d4f;--acc:#b8613a;--ok:light-dark(#2f6b2a,#9fd49a);--warn:light-dark(#8a5a00,#f0c066)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Barlow Condensed',Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+a{color:var(--ink);text-decoration-color:var(--yel);text-decoration-thickness:3px;text-underline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--yel);color:var(--yelink);padding:14px max(3vw,16px) 12px}
+.top-in{max-width:1440px;margin:0 auto;display:flex;flex-wrap:wrap;gap:4px 28px;align-items:baseline;justify-content:space-between}
+.top h1{font-size:clamp(30px,4vw,44px)}
+.top p{margin:0;max-width:70ch;font-size:15px}
+.tabs{position:sticky;top:0;z-index:7;background:var(--ink);display:flex;gap:2px;padding:0 max(3vw,16px);overflow-x:auto}
+.tab{flex:none;min-height:50px;padding:0 18px;border:0;background:transparent;color:color-mix(in srgb,var(--bg) 68%,transparent);font:600 16px Barlow,sans-serif;border-bottom:4px solid transparent}
+.tab[aria-selected=true]{color:var(--bg);border-bottom-color:var(--yel)}
+.tab:hover{color:var(--bg)}
+</style>
+<header class="top"><div class="top-in">
+  <h1>Berlín, barrio a barrio</h1>
+  <p>Diez Ortsteile céntricos sobre un plano hecho con límites oficiales, metro real y calles exactas.</p>
+</div></header>
+<nav class="tabs" role="tablist" aria-label="Secciones">
+  <button class="tab" role="tab" id="t-mirar" aria-controls="p-mirar" data-tab="mirar">Mirar el mapa</button>
+  <button class="tab" role="tab" id="t-filtrar" aria-controls="p-filtrar" data-tab="filtrar">Filtrar fuentes</button>
+</nav>
+
+<style>
+.main{max-width:1440px;margin:0 auto;padding:18px max(3vw,16px) 48px;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:22px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.planbox{position:sticky;top:68px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--paper)}
+@media(max-width:900px){.planbox{position:relative;top:0}}
+.stage{position:relative;height:min(calc(100vh - 160px),840px);min-height:420px}
+@media(max-width:900px){.stage{height:62vh;min-height:340px}}
+#plan{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#plan.drag{cursor:grabbing}#plan.picking{cursor:crosshair}
+.ctl{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;gap:6px}
+.ctl button,.allbtn{min-width:44px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:22px;font-weight:600;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.allbtn{position:absolute;top:12px;left:12px;font-size:14px;padding:0 14px}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px;pointer-events:none}
+.scale{position:absolute;left:12px;bottom:12px;font-size:12px;background:color-mix(in srgb,var(--card) 85%,transparent);padding:4px 8px;border-radius:6px;pointer-events:none}
+.scale i{display:block;height:5px;border:1.5px solid var(--ink);border-top:0;margin-top:2px}
+.pickbar{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 10px 8px 14px;display:none;gap:10px;align-items:center;font-size:14px;font-weight:500;max-width:calc(100% - 140px)}
+.pickbar.on{display:flex}
+.pickbar button{min-height:34px;border-radius:8px;border:0;background:var(--yel);color:var(--yelink);font-weight:600;padding:0 10px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:10px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--mute);align-items:center}
+.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.lu{display:inline-grid;place-items:center;min-width:26px;height:20px;border-radius:4px;color:#fff;font:700 12px 'Barlow Condensed',sans-serif;padding:0 4px}
+.lsw{display:inline-block;width:22px;height:8px;border-radius:2px}
+.dotk{display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--ink)}
+</style>
+<style>
+#plan .hood{fill:transparent;stroke:none;cursor:pointer}
+#plan .hood.f{fill:var(--zone)}
+#plan .hood:hover{fill:color-mix(in srgb,var(--yel) 18%,transparent)}
+#plan .hood.on{fill:color-mix(in srgb,var(--yel) 42%,transparent)}
+#plan .hb{fill:none;stroke:#968d76;stroke-width:.9;stroke-dasharray:5 4;vector-effect:non-scaling-stroke;pointer-events:none}
+#plan .hb.f{stroke:var(--ink);stroke-width:1.4;stroke-dasharray:none;opacity:.55}
+#plan .hb.on{stroke:var(--ink);stroke-width:3.2;opacity:1}
+#plan .ng{pointer-events:none}
+#plan .gr{fill:var(--green)}#plan .fo{fill:var(--forest)}#plan .ce{fill:var(--cem)}
+#plan .wp{fill:var(--water)}
+#plan .wl{fill:none;stroke:var(--waterl);stroke-linecap:round;stroke-linejoin:round}
+#plan .s{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#plan .sn{stroke:var(--sn)}#plan .shc{stroke:var(--shc)}#plan .sh{stroke:var(--sh)}#plan .shhc{stroke:var(--shhc)}#plan .shh{stroke:var(--shh)}
+#plan[data-z="1"] .sn{stroke-width:.5}#plan[data-z="2"] .sn{stroke-width:1}#plan[data-z="3"] .sn{stroke-width:2}#plan[data-z="4"] .sn{stroke-width:3.4}
+#plan[data-z="1"] .shc{stroke-width:2.2}#plan[data-z="2"] .shc{stroke-width:3.2}#plan[data-z="3"] .shc{stroke-width:5}#plan[data-z="4"] .shc{stroke-width:8}
+#plan[data-z="1"] .sh{stroke-width:1.1}#plan[data-z="2"] .sh{stroke-width:2}#plan[data-z="3"] .sh{stroke-width:3.4}#plan[data-z="4"] .sh{stroke-width:6}
+#plan[data-z="1"] .shhc{stroke-width:3.2}#plan[data-z="2"] .shhc{stroke-width:4.6}#plan[data-z="3"] .shhc{stroke-width:7}#plan[data-z="4"] .shhc{stroke-width:11}
+#plan[data-z="1"] .shh{stroke-width:2}#plan[data-z="2"] .shh{stroke-width:3}#plan[data-z="3"] .shh{stroke-width:5}#plan[data-z="4"] .shh{stroke-width:8.5}
+#plan .ln{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none}
+#plan .lnc{stroke:var(--paper)}
+#plan .lhit{fill:none;stroke:transparent;stroke-width:14;vector-effect:non-scaling-stroke;pointer-events:stroke;cursor:pointer}
+#plan[data-z="1"] .ln{stroke-width:2.2}#plan[data-z="1"] .lnc{stroke-width:4}
+#plan[data-z="2"] .ln{stroke-width:3}#plan[data-z="2"] .lnc{stroke-width:5}
+#plan[data-z="3"] .ln{stroke-width:3.6}#plan[data-z="3"] .lnc{stroke-width:6}
+#plan[data-z="4"] .ln{stroke-width:4.4}#plan[data-z="4"] .lnc{stroke-width:7}
+#plan .sb{stroke:var(--sbahn)}
+#plan .sbi{stroke:#fff;stroke-dasharray:4 5}
+#plan[data-z="1"] .sbi{stroke-width:.9}#plan[data-z="2"] .sbi{stroke-width:1.1}#plan[data-z="3"] .sbi{stroke-width:1.3}#plan[data-z="4"] .sbi{stroke-width:1.6}
+#plan .ln.hl2{stroke-width:7!important}
+#plan .stn{cursor:pointer}
+#plan .stn circle{fill:#fff;stroke:#1b1b1b;stroke-width:1.6}
+#plan .stn.sel circle{fill:var(--yel);stroke-width:2.5}
+#plan .stl{fill:var(--ink);font:500 11px Barlow,sans-serif;paint-order:stroke;stroke:var(--halo);stroke-width:3.5px;stroke-linejoin:round;pointer-events:none}
+#plan .rdl{fill:light-dark(#6b5c36,#d9cfb0);font:500 11.5px Barlow,sans-serif;paint-order:stroke;stroke:var(--halo);stroke-linejoin:round;letter-spacing:.3px}
+#plan .hl{font-family:'Barlow Condensed',Barlow,sans-serif;text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:var(--halo);stroke-linejoin:round;pointer-events:none}
+#plan .hl.f{font-size:17px;font-weight:700;fill:var(--ink);stroke-width:4px;letter-spacing:.5px}
+#plan .hl.on{font-size:22px}
+#plan .hl.o{font-size:12px;font-weight:600;fill:var(--mute);stroke-width:3px;letter-spacing:.8px}
+#plan .gl{cursor:pointer}
+#plan .gl .g1{fill:var(--ink)}#plan .gl .g2{fill:var(--paper)}#plan .gl text{fill:var(--ink);font:600 11.5px Barlow,sans-serif;text-anchor:middle;paint-order:stroke;stroke:var(--halo);stroke-width:3.5px;stroke-linejoin:round;pointer-events:none}
+#plan .gl .gh{fill:transparent}
+#plan .pt{cursor:pointer}
+#plan .pt.h circle{fill:var(--ink);stroke:var(--card);stroke-width:2.5}
+#plan .pt.h text{fill:var(--bg);font:700 14px 'Barlow Condensed',sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+#plan .pt.h.dim circle{opacity:.55}
+#plan .pt.p rect{fill:var(--flat);stroke:#fff;stroke-width:2}
+#plan .pt.p text{fill:#fff;font:700 13px Barlow,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+#plan .pt.sel circle,#plan .pt.sel rect{stroke:var(--yel);stroke-width:4}
+#plan .aa{cursor:pointer}
+#plan .aa circle{fill:#fff;stroke:var(--flat);stroke-width:4.5}
+#plan .aa text{fill:var(--flat);font:700 12.5px Barlow,sans-serif;paint-order:stroke;stroke:var(--halo);stroke-width:4px;stroke-linejoin:round;pointer-events:none}
+#plan .tip{pointer-events:none}
+#plan .tip rect{fill:var(--card);stroke:var(--acc);stroke-width:1.5}
+#plan .tip text{fill:var(--ink);font:600 14px Barlow,sans-serif;dominant-baseline:central}
+#plan .pick circle{fill:var(--yel);stroke:var(--ink);stroke-width:3}
+#plan .hide{display:none}
+</style>
+
+<main class="main">
+  <section class="planbox" aria-label="Plano de Berlín central">
+    <div class="stage">
+      <svg id="plan" role="img" aria-label="Plano de Berlín central con límites oficiales de Ortsteile, calles, agua, parques, U-Bahn, S-Bahn, e hitos" data-z="1"></svg>
+      <div class="loading" id="loading">Cargando el plano…</div>
+      <button class="allbtn" id="allbtn" type="button">Ver todo</button>
+      <div class="ctl"><button type="button" id="zin" aria-label="Acercar">+</button><button type="button" id="zout" aria-label="Alejar">−</button></div>
+      
+      <div class="scale"><span id="scaleT">1 km</span><i id="scaleB" style="width:60px"></i></div>
+    </div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+<style>
+.side{min-width:0}
+.panel[hidden]{display:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.chip{min-height:38px;padding:4px 12px;border-radius:19px;border:1px solid var(--line);background:var(--card);font-weight:500;font-size:14.5px}
+.chip[aria-current=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.hint{font-size:14px;color:var(--mute);margin:0 0 12px}
+.sh-head{padding:18px 20px 12px;border-bottom:1px solid var(--line)}
+.sh-head h2{font-size:clamp(30px,3.2vw,42px)}
+.kicker{font-size:13px;font-weight:600;color:var(--mute);margin:0 0 4px;letter-spacing:.2px}
+.tag{margin:4px 0 0;color:var(--mute);font-size:16px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.stat{background:var(--card);padding:11px 13px}
+.stat b{display:block;font:700 clamp(17px,1.5vw,21px)/1.15 'Barlow Condensed',sans-serif;overflow-wrap:anywhere}
+.stat span{font-size:12.5px;color:var(--mute)}
+.stat em{font-style:normal;font-size:11.5px;color:var(--mute)}
+.sh-body{padding:14px 20px 20px}
+.vibes{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px;padding:0;list-style:none}
+.vibes li{background:color-mix(in srgb,var(--yel) 45%,transparent);padding:3px 10px;border-radius:14px;font-size:14px;font-weight:500}
+.res{margin:0 0 6px;max-width:62ch}
+.fit{margin:12px 0 0;padding:12px 14px;border-radius:10px;background:color-mix(in srgb,var(--acc) 12%,transparent);font-size:15px}
+.fit b{color:var(--acc)}
+.sh-body h3{font-size:22px;margin:22px 0 6px}
+.items{list-style:none;margin:0;padding:0}
+.items li{border-top:1px solid var(--line)}
+.items .it{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:9px 0;width:100%}
+.items .it:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.num{width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font:700 14px 'Barlow Condensed',sans-serif;margin-top:2px}
+.num.p{background:var(--flat);color:#fff;border-radius:5px}
+.items strong{display:block;font-weight:600}
+.items small{display:block;color:var(--mute);font-size:14px;line-height:1.45}
+.facts{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:6px 12px;margin:0;font-size:15px}
+.facts dt{color:var(--mute)}.facts dd{margin:0;overflow-wrap:anywhere}
+.back{border:0;background:none;padding:0;min-height:36px;color:var(--mute);font-weight:600;font-size:14px}
+.back:hover{color:var(--ink)}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+.pill{display:inline-block;padding:2px 9px;border-radius:12px;font-size:12.5px;font-weight:600;background:var(--line)}
+.pill.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.pill.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+</style>
+<div class="side">
+  <section class="panel" id="p-mirar" role="tabpanel" aria-labelledby="t-mirar">
+    <nav class="chips" id="chips" aria-label="Barrios"></nav>
+    <p class="hint">Arrastra o usa la rueda para moverte. Toca un barrio, una línea, una estación, un monumento, o un hito para ver su información.</p>
+    <article class="card" id="info" aria-live="polite"></article>
+  </section>
+
+<style>
+.fhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:0 0 12px}
+.fhead h2{font-size:30px}
+.btn{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:14.5px}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.warn{background:var(--flat);color:#fff;border-color:var(--flat)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.grp{margin:0 0 12px}
+.grp header{padding:14px 16px 6px}
+.grp h3{font-size:21px}
+.grp header p{margin:3px 0 0;font-size:14px;color:var(--mute)}
+.lay{display:grid;grid-template-columns:auto 30px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 16px;min-height:44px;cursor:pointer;border-top:1px solid var(--line)}
+.lay input{width:20px;height:20px;accent-color:var(--acc);margin:0}
+.lay .sw{width:28px;height:12px;border-radius:3px}
+.lay span.c{font-size:13px;color:var(--mute);white-space:nowrap}
+.grp details{border-top:1px solid var(--line);padding:0 16px}
+.grp summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;font-size:14.5px}
+.src{font-size:14.5px;padding:0 0 12px}
+.src dl{margin:0 0 8px;display:grid;grid-template-columns:7em minmax(0,1fr);gap:4px 10px}
+.src dt{color:var(--mute)}.src dd{margin:0}
+.links{list-style:none;margin:0;padding:0}
+.links li{padding:5px 0}
+.links a{font-weight:600;overflow-wrap:anywhere}
+.links span{display:block;color:var(--mute);font-size:13px}
+.cmp{border-collapse:collapse;width:100%;font-size:13.5px;margin:6px 0}
+.cmp th,.cmp td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
+.cmp th{font-weight:600;color:var(--mute);font-size:12.5px}
+.cmp .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+</style>
+  <section class="panel" id="p-filtrar" role="tabpanel" aria-labelledby="t-filtrar" hidden>
+    <div class="fhead"><h2>Filtrar fuentes</h2><div style="display:flex;gap:6px"><button class="btn" id="allOn" type="button">Mostrar todas</button><button class="btn" id="allOff" type="button">Ocultar todas</button></div></div>
+    <p class="hint">Elige qué capas ver en el mapa. Cada grupo dice de dónde viene y enlaza a la fuente original.</p>
+    <div id="groups"></div>
+  </section>
+
+<style>
+.ltools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:0 0 10px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;grid-column:1/-1}
+.seg button{flex:1;min-height:40px;border:0;background:var(--card);font-weight:600;font-size:14.5px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600}
+.fld span{font-weight:500;color:var(--mute);font-size:12.5px}
+input[type=text],input[type=search],input[type=number],input[type=url],input[type=date],input[type=password],select,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:9px;background:var(--card);padding:8px 10px;font-size:16px;font-weight:400}
+textarea{min-height:84px;resize:vertical}
+.access{font-size:14px;padding:10px 12px;border-radius:10px;margin:0 0 12px;background:color-mix(in srgb,var(--yel) 22%,transparent)}
+.access.ro{background:color-mix(in srgb,var(--flat) 12%,transparent)}
+.form{padding:16px;margin:0 0 14px}
+.form h3{font-size:24px;margin:0 0 10px}
+.fgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.fgrid .w{grid-column:1/-1}
+@media(max-width:520px){.fgrid{grid-template-columns:minmax(0,1fr)}}
+.loc{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.loc b{font-weight:600}
+.err{color:var(--flat);font-size:14px;font-weight:600;min-height:1.2em;margin:6px 0 0}
+.factions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.lib li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 12px;border-top:1px solid var(--line)}
+.lib li:first-child{border-top:0}
+.lib li.sel{background:color-mix(in srgb,var(--yel) 20%,transparent)}
+.lib .go{all:unset;cursor:pointer;display:block}
+.lib .go:focus-visible{outline:3px solid var(--acc)}
+.lib strong{font-weight:600;display:block}
+.lib small{display:block;font-size:13.5px;color:var(--mute);line-height:1.4}
+.lib .acts{display:flex;flex-direction:column;gap:6px}
+.lib .acts button{min-height:36px;padding:0 10px;font-size:13.5px}
+.empty{padding:18px;color:var(--mute);font-size:15px}
+.dl{padding:16px;margin-top:14px}
+.dl h3{font-size:22px;margin:0 0 4px}
+.dl form{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.dl input{flex:1 1 180px}
+</style>
+</div>
+</main>
+<footer style="max-width:1440px;margin:0 auto;padding:0 max(3vw,16px) 32px;color:var(--mute);font-size:13px">Límites: ALKIS Berlin (Geoportal Berlin). Metro: VBB GTFS. Calles, agua y parques: BBBike (GPL v2). Detalle y enlaces en «Filtrar fuentes».</footer>
+
+<script>
+{
+const HIT={"mitte":[{"n":"Isla de los Museos (Pergamonmuseum)","ll":[52.52101,13.39629],"p":[765,-996],"src":"BBBike, puntos de interés","in":true},{"n":"Gendarmenmarkt","ll":[52.5132,13.39216],"p":[485,-133],"src":"BBBike, calles y plazas","in":true},{"n":"Hackesche Höfe","ll":[52.5241,13.40194],"p":[1148,-1338],"src":"BBBike, puntos de interés","in":true},{"n":"Neue Synagoge","ll":[52.52482,13.39453],"p":[646,-1417],"src":"BBBike, puntos de interés","in":true},{"n":"Puerta de Brandeburgo","ll":[52.51621,13.37738],"p":[-516,-465],"src":"BBBike, puntos de interés","in":true},{"n":"Fernsehturm","ll":[52.52071,13.40934],"p":[1649,-963],"src":"BBBike, puntos de interés","in":true}],"tiergarten":[{"n":"Großer Tiergarten","ll":[52.51412,13.35771],"p":[-1849,-235],"src":"BBBike, áreas verdes","in":true},{"n":"Siegessäule","ll":[52.51454,13.34984],"p":[-2382,-280],"src":"BBBike, puntos de interés","in":true},{"n":"Reichstag","ll":[52.51863,13.37589],"p":[-618,-733],"src":"BBBike, puntos de interés","in":true},{"n":"Philharmonie","ll":[52.50998,13.36958],"p":[-1045,223],"src":"BBBike, puntos de interés","in":true},{"n":"Tiergartenstraße (barrio diplomático)","ll":[52.50982,13.36119],"p":[-1613,242],"src":"BBBike, calles y plazas","in":true}],"moabit":[{"n":"Arminiusmarkthalle","ll":[52.5279,13.33826],"p":[-3167,-1758],"src":"BBBike, puntos de interés","in":true},{"n":"Stephanplatz (Stephankiez)","ll":[52.53312,13.34618],"p":[-2630,-2336],"src":"BBBike, calles y plazas","in":true},{"n":"Kleiner Tiergarten","ll":[52.52572,13.34477],"p":[-2725,-1518],"src":"BBBike, áreas verdes","in":true},{"n":"Hauptbahnhof","ll":[52.5256,13.36908],"p":[-1079,-1504],"src":"VBB, estaciones","in":true}],"wedding":[{"n":"Leopoldplatz","ll":[52.54654,13.35888],"p":[-1770,-3819],"src":"BBBike, calles y plazas","in":true},{"n":"Volkspark Rehberge","ll":[52.55117,13.33063],"p":[-3684,-4332],"src":"BBBike, áreas verdes","in":true},{"n":"Plötzensee","ll":[52.5442,13.32981],"p":[-3739,-3561],"src":"BBBike, aguas","in":true},{"n":"Müllerstraße","ll":[52.55098,13.35114],"p":[-2294,-4310],"src":"BBBike, calles y plazas","in":true}],"prenzlauer":[{"n":"Mauerpark","ll":[52.54416,13.40157],"p":[1123,-3556],"src":"BBBike, áreas verdes","in":true},{"n":"Kollwitzplatz","ll":[52.53537,13.41692],"p":[2162,-2584],"src":"BBBike, calles y plazas","in":true},{"n":"Kulturbrauerei","ll":[52.53917,13.41376],"p":[1949,-3004],"src":"BBBike, puntos de interés","in":true},{"n":"Kastanienallee","ll":[52.5384,13.40934],"p":[1649,-2919],"src":"BBBike, calles y plazas","in":true}],"friedrichshain":[{"n":"East Side Gallery (Mühlenstraße)","ll":[52.50502,13.44005],"p":[3729,771],"src":"BBBike, calles y plazas","in":true},{"n":"Karl-Marx-Allee","ll":[52.51702,13.44168],"p":[3840,-555],"src":"BBBike, calles y plazas","in":true},{"n":"Boxhagener Platz","ll":[52.51101,13.46099],"p":[5148,110],"src":"BBBike, calles y plazas","in":true},{"n":"Volkspark Friedrichshain","ll":[52.52724,13.43559],"p":[3428,-1685],"src":"BBBike, áreas verdes","in":true}],"kreuzberg":[{"n":"Markthalle Neun","ll":[52.50227,13.43147],"p":[3148,1075],"src":"BBBike, puntos de interés","in":true},{"n":"Bergmannstraße","ll":[52.48885,13.39994],"p":[1012,2560],"src":"BBBike, calles y plazas","in":true},{"n":"Berlinische Galerie","ll":[52.50334,13.3979],"p":[874,957],"src":"BBBike, puntos de interés","in":true},{"n":"Viktoriapark","ll":[52.48816,13.38015],"p":[-328,2636],"src":"BBBike, áreas verdes","in":true}],"neukolln":[{"n":"Maybachufer","ll":[52.49272,13.43024],"p":[3065,2132],"src":"BBBike, calles y plazas","in":true},{"n":"Neukölln Arcaden (Klunkerkranich)","ll":[52.48202,13.43204],"p":[3187,3315],"src":"BBBike, puntos de interés","in":true},{"n":"Richardplatz (Rixdorf)","ll":[52.47393,13.44561],"p":[4106,4210],"src":"BBBike, calles y plazas","in":true},{"n":"Körnerpark","ll":[52.47137,13.43803],"p":[3592,4493],"src":"BBBike, áreas verdes","in":true}],"schoneberg":[{"n":"Winterfeldtplatz","ll":[52.49716,13.35445],"p":[-2070,1641],"src":"BBBike, calles y plazas","in":true},{"n":"Nollendorfplatz","ll":[52.49955,13.35383],"p":[-2111,1377],"src":"BBBike, calles y plazas","in":true},{"n":"KaDeWe","ll":[52.50155,13.34091],"p":[-2987,1155],"src":"BBBike, puntos de interés","in":true},{"n":"Rathaus Schöneberg","ll":[52.48479,13.34387],"p":[-2786,3008],"src":"BBBike, puntos de interés","in":true}],"charlottenburg":[{"n":"Schloss Charlottenburg","ll":[52.52088,13.29489],"p":[-6105,-982],"src":"BBBike, puntos de interés","in":true},{"n":"Savignyplatz","ll":[52.50576,13.32137],"p":[-4311,690],"src":"BBBike, calles y plazas","in":true},{"n":"Kaiser-Wilhelm-Gedächtniskirche","ll":[52.50492,13.33514],"p":[-3378,783],"src":"BBBike, puntos de interés","in":true},{"n":"Kurfürstendamm","ll":[52.50039,13.30997],"p":[-5083,1284],"src":"BBBike, calles y plazas","in":true}]};
+const SEED={"h-isla-de-los-museos-pergamonmuseum":{"t":"hito","n":"Isla de los Museos (Pergamonmuseum)","lat":52.52101,"lon":13.39629,"d":"Cinco museos en una isla del Spree, patrimonio UNESCO. El Pergamon está cerrado por obras largas.","cat":"cultura","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-gendarmenmarkt":{"t":"hito","n":"Gendarmenmarkt","lat":52.5132,"lon":13.39216,"d":"Plaza con la Konzerthaus entre las catedrales Francesa y Alemana.","cat":"plaza","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-hackesche-hofe":{"t":"hito","n":"Hackesche Höfe","lat":52.5241,"lon":13.40194,"d":"Ocho patios Art Nouveau con tiendas, cines y cafés.","cat":"cultura","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-neue-synagoge":{"t":"hito","n":"Neue Synagoge","lat":52.52482,"lon":13.39453,"d":"Cúpula dorada de 1866 en la Oranienburger Straße.","cat":"cultura","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-puerta-de-brandeburgo":{"t":"hito","n":"Puerta de Brandeburgo","lat":52.51621,"lon":13.37738,"d":"Símbolo de la ciudad, en la Pariser Platz.","cat":"monumento","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-fernsehturm":{"t":"hito","n":"Fernsehturm","lat":52.52071,"lon":13.40934,"d":"Torre de televisión de 368 m en Alexanderplatz, visible desde casi toda la ciudad.","cat":"monumento","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-groer-tiergarten":{"t":"hito","n":"Großer Tiergarten","lat":52.51412,"lon":13.35771,"d":"El gran parque central: bosque, lagos y senderos.","cat":"parque","srcN":"Posición: BBBike, áreas verdes · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-siegessaule":{"t":"hito","n":"Siegessäule","lat":52.51454,"lon":13.34984,"d":"Columna de la Victoria con mirador, en la rotonda del Großer Stern.","cat":"monumento","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-reichstag":{"t":"hito","n":"Reichstag","lat":52.51863,"lon":13.37589,"d":"Sede del Bundestag; la cúpula de cristal se visita con reserva.","cat":"monumento","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-philharmonie":{"t":"hito","n":"Philharmonie","lat":52.50998,"lon":13.36958,"d":"Sede de la Filarmónica de Berlín, en el Kulturforum.","cat":"cultura","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-tiergartenstrae-barrio-diplomatico":{"t":"hito","n":"Tiergartenstraße (barrio diplomático)","lat":52.50982,"lon":13.36119,"d":"Eje del barrio diplomático, con varias embajadas.","cat":"calle","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-arminiusmarkthalle":{"t":"hito","n":"Arminiusmarkthalle","lat":52.5279,"lon":13.33826,"d":"Mercado cubierto de 1891 con puestos de comida y producto fresco.","cat":"mercado","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-stephanplatz-stephankiez":{"t":"hito","n":"Stephanplatz (Stephankiez)","lat":52.53312,"lon":13.34618,"d":"Centro del Stephankiez, la zona residencial más tranquila de Moabit.","cat":"plaza","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-kleiner-tiergarten":{"t":"hito","n":"Kleiner Tiergarten","lat":52.52572,"lon":13.34477,"d":"Parque lineal junto a la Turmstraße.","cat":"parque","srcN":"Posición: BBBike, áreas verdes · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-hauptbahnhof":{"t":"hito","n":"Hauptbahnhof","lat":52.5256,"lon":13.36908,"d":"Estación central: larga distancia, S-Bahn y U5.","cat":"transporte","srcN":"Posición: VBB, estaciones · descripción: equipo inicial","srcU":"https://unternehmen.vbb.de/en/digital-services/datasets","fecha":"2026-12-05","ver":"verificado"},"h-leopoldplatz":{"t":"hito","n":"Leopoldplatz","lat":52.54654,"lon":13.35888,"d":"Plaza central del barrio, con mercado y la Alte Nazarethkirche.","cat":"plaza","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-volkspark-rehberge":{"t":"hito","n":"Volkspark Rehberge","lat":52.55117,"lon":13.33063,"d":"Gran parque con colinas y praderas.","cat":"parque","srcN":"Posición: BBBike, áreas verdes · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-plotzensee":{"t":"hito","n":"Plötzensee","lat":52.5442,"lon":13.32981,"d":"Lago con playa pública, muy concurrido en verano.","cat":"parque","srcN":"Posición: BBBike, aguas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-mullerstrae":{"t":"hito","n":"Müllerstraße","lat":52.55098,"lon":13.35114,"d":"Calle comercial principal, con la U6 por debajo.","cat":"calle","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-mauerpark":{"t":"hito","n":"Mauerpark","lat":52.54416,"lon":13.40157,"d":"Mercadillo y karaoke al aire libre los domingos.","cat":"parque","srcN":"Posición: BBBike, áreas verdes · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-kollwitzplatz":{"t":"hito","n":"Kollwitzplatz","lat":52.53537,"lon":13.41692,"d":"Mercado semanal y cafés alrededor.","cat":"plaza","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-kulturbrauerei":{"t":"hito","n":"Kulturbrauerei","lat":52.53917,"lon":13.41376,"d":"Antigua cervecería con cines, salas y eventos.","cat":"cultura","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-kastanienallee":{"t":"hito","n":"Kastanienallee","lat":52.5384,"lon":13.40934,"d":"Tiendas pequeñas, terrazas y el tranvía M1.","cat":"calle","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-east-side-gallery-muhlenstrae":{"t":"hito","n":"East Side Gallery (Mühlenstraße)","lat":52.50502,"lon":13.44005,"d":"Tramo del Muro pintado, a lo largo de la Mühlenstraße y el Spree.","cat":"monumento","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-karl-marx-allee":{"t":"hito","n":"Karl-Marx-Allee","lat":52.51702,"lon":13.44168,"d":"Bulevar monumental de los años 50 con edificios de la RDA.","cat":"calle","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-boxhagener-platz":{"t":"hito","n":"Boxhagener Platz","lat":52.51101,"lon":13.46099,"d":"Mercado de productores los sábados y rastro los domingos.","cat":"plaza","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-volkspark-friedrichshain":{"t":"hito","n":"Volkspark Friedrichshain","lat":52.52724,"lon":13.43559,"d":"El parque público más antiguo de Berlín, con la Fuente de los Cuentos.","cat":"parque","srcN":"Posición: BBBike, áreas verdes · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-markthalle-neun":{"t":"hito","n":"Markthalle Neun","lat":52.50227,"lon":13.43147,"d":"Mercado cubierto de la Eisenbahnstraße, famoso por su Street Food Thursday.","cat":"mercado","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-bergmannstrae":{"t":"hito","n":"Bergmannstraße","lat":52.48885,"lon":13.39994,"d":"Calle de cafés y tiendas en el Kreuzberg occidental.","cat":"calle","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-berlinische-galerie":{"t":"hito","n":"Berlinische Galerie","lat":52.50334,"lon":13.3979,"d":"Museo de arte moderno, fotografía y arquitectura.","cat":"cultura","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-viktoriapark":{"t":"hito","n":"Viktoriapark","lat":52.48816,"lon":13.38015,"d":"Colina con cascada y el monumento que da nombre al barrio.","cat":"parque","srcN":"Posición: BBBike, áreas verdes · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-maybachufer":{"t":"hito","n":"Maybachufer","lat":52.49272,"lon":13.43024,"d":"Orilla del Landwehrkanal con mercado los martes y viernes.","cat":"mercado","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-neukolln-arcaden-klunkerkranich":{"t":"hito","n":"Neukölln Arcaden (Klunkerkranich)","lat":52.48202,"lon":13.43204,"d":"Centro comercial con el bar Klunkerkranich en la azotea.","cat":"gastronomia","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-richardplatz-rixdorf":{"t":"hito","n":"Richardplatz (Rixdorf)","lat":52.47393,"lon":13.44561,"d":"Corazón del antiguo pueblo de Rixdorf.","cat":"plaza","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-kornerpark":{"t":"hito","n":"Körnerpark","lat":52.47137,"lon":13.43803,"d":"Jardín neobarroco hundido, con galería y café.","cat":"parque","srcN":"Posición: BBBike, áreas verdes · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-winterfeldtplatz":{"t":"hito","n":"Winterfeldtplatz","lat":52.49716,"lon":13.35445,"d":"Mercado los miércoles y sábados.","cat":"mercado","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-nollendorfplatz":{"t":"hito","n":"Nollendorfplatz","lat":52.49955,"lon":13.35383,"d":"Centro histórico de la escena LGBTQ+, con la U-Bahn elevada.","cat":"plaza","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-kadewe":{"t":"hito","n":"KaDeWe","lat":52.50155,"lon":13.34091,"d":"Grandes almacenes de 1907 en la Tauentzienstraße.","cat":"comercio","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-rathaus-schoneberg":{"t":"hito","n":"Rathaus Schöneberg","lat":52.48479,"lon":13.34387,"d":"Donde Kennedy dijo «Ich bin ein Berliner» en 1963.","cat":"monumento","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-schloss-charlottenburg":{"t":"hito","n":"Schloss Charlottenburg","lat":52.52088,"lon":13.29489,"d":"Palacio barroco con jardines junto al Spree.","cat":"cultura","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-savignyplatz":{"t":"hito","n":"Savignyplatz","lat":52.50576,"lon":13.32137,"d":"Plaza de librerías, bares y restaurantes bajo el S-Bahn.","cat":"plaza","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-kaiser-wilhelm-gedachtniskirche":{"t":"hito","n":"Kaiser-Wilhelm-Gedächtniskirche","lat":52.50492,"lon":13.33514,"d":"Iglesia en ruinas conservada como memorial, junto a la estación Zoo.","cat":"monumento","srcN":"Posición: BBBike, puntos de interés · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"},"h-kurfurstendamm":{"t":"hito","n":"Kurfürstendamm","lat":52.50039,"lon":13.30997,"d":"La gran avenida comercial del oeste.","cat":"calle","srcN":"Posición: BBBike, calles y plazas · descripción: equipo inicial","srcU":"https://github.com/eserte/bbbike/tree/master/data","fecha":"2026-12-05","ver":"verificado"}};
+const AREAREF={"Neukölln":11.59,"Friedrichshain":9.87,"Wedding":9.17,"Kreuzberg":10.36,"Schöneberg":10.54,"Tiergarten":5.14,"Prenzlauer Berg":10.99,"Moabit":7.65,"Mitte":10.59,"Charlottenburg":10.51};
+const ULC={U1:'#7DAD4C',U2:'#DA421E',U3:'#16683D',U4:'#F0D722',U5:'#7E5330',U6:'#8C6DAB',U7:'#009BD5',U8:'#224F86',U9:'#F3791D'};
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>typeof u==='string'&&/^https:\/\/[^\s"'<>]+$/.test(u)?u:'';
+const K=[
+{id:'mitte',ot:'Mitte',tag:'El centro histórico, entre museos y vida cultural',buy:'€6.500–12.000',rent:'€15–20',vibe:['Histórico','Cultural','Céntrico','Caro'],res:'Calles de Altbau rehabilitado entre la Isla de los Museos, Hackescher Markt y la Torstraße. La oferta es escasa y cara.'},
+{id:'tiergarten',ot:'Tiergarten',tag:'Parque, Reichstag y embajadas',buy:'€6.000–9.000',rent:'€14–18',vibe:['Verde','Diplomático','Tranquilo','Central'],res:'Incluye el gran parque, el barrio gubernamental, el Kulturforum y las calles nuevas junto a Potsdamer Platz.'},
+{id:'moabit',ot:'Moabit',tag:'Isla entre el Spree y los canales, todavía asequible',buy:'€4.100–6.100',rent:'€11–14',vibe:['Auténtico','Asequible','Multicultural','Bien conectado'],res:'Rodeado de agua por todos lados. El Stephankiez es la zona más tranquila; la Turmstraße concentra comercio y la U9.'},
+{id:'wedding',ot:'Wedding',tag:'El norte obrero que se está reinventando',buy:'€3.700–6.000',rent:'€10–13',vibe:['Emergente','Asequible','Diverso','Lagos'],res:'Barrio de inmigración y vida de calle, con precios de entrada bajos. Cambia rápido alrededor de Leopoldplatz.'},
+{id:'prenzlauer',ot:'Prenzlauer Berg',tag:'Altbau, cafés y plazas con mercado',buy:'€6.000–9.000',rent:'€13–17',vibe:['Cafés','Familiar','Pulido','Expat'],res:'Fachadas restauradas, árboles y plazas vivas. Cómodo y bonito, pero ya caro y algo homogéneo.'},
+{id:'friedrichshain',ot:'Friedrichshain',tag:'El este joven, del Muro al techno',buy:'€5.000–8.000',rent:'€12–16',vibe:['Joven','Nocturno','Alternativo','Ruidoso'],res:'Arquitectura de la RDA en la Karl-Marx-Allee y calles de bares en torno a Boxhagener Platz.'},
+{id:'kreuzberg',ot:'Kreuzberg',tag:'Canal, mercados y mezcla de todo',buy:'€5.500–8.500',rent:'€13–17',vibe:['Gastronómico','Multicultural','Canal','Latino'],res:'Comunidades turca, latinoamericana y alternativa entre el Landwehrkanal y el Spree.'},
+{id:'neukolln',ot:'Neukölln',tag:'Creativo, diverso y con margen de subida',buy:'€4.500–7.500',rent:'€11–15',vibe:['Artístico','Joven','Diverso','En cambio'],res:'Del Reuterkiez artístico al Rixdorf casi de pueblo. El barrio que más ha subido en la última década.'},
+{id:'schoneberg',ot:'Schöneberg',tag:'Cosmopolita, tolerante y de buen vivir',buy:'€5.500–8.500',rent:'€13–16',vibe:['Tolerante','Mercados','Tranquilo','LGBTQ+'],res:'Altbau burgués con mercado semanal y mucha historia; el corazón LGBTQ+ de Berlín durante un siglo.'},
+{id:'charlottenburg',ot:'Charlottenburg',tag:'El oeste elegante y burgués',buy:'€6.000–10.000',rent:'€14–18',vibe:['Elegante','Maduro','Cultural','Comercial'],res:'Grandes Altbau en torno al Ku’damm y la Savignyplatz, con ópera, palacio y restaurantes clásicos.'}];
+const GLY={'Fernsehturm':'tv','Puerta de Brandeburgo':'gate','Siegessäule':'col','Reichstag':'dome','Kaiser-Wilhelm-Gedächtniskirche':'church'};
+const GLYN={'Puerta de Brandeburgo':'Brandenburger Tor','Kaiser-Wilhelm-Gedächtniskirche':'Gedächtniskirche'};
+const CATS={cultura:'Cultura',parque:'Parque o agua',mercado:'Mercado',plaza:'Plaza',calle:'Calle',monumento:'Monumento',transporte:'Transporte',gastronomia:'Gastronomía',comercio:'Comercio',otro:'Otro'};
+const EST={activo:'Anuncio activo',reservado:'Reservada',vendido:'Vendida o alquilada',retirado:'Anuncio retirado',desconocido:'Estado desconocido'};
+const VER={'por verificar':'Por verificar',verificado:'Verificado',caducado:'Caducado'};
+
+const SRC=[
+ {id:'alkis',t:'Límites de barrio',d:'Ortsteile oficiales del catastro de Berlín',lay:[['hb','Límites de Ortsteile','line'],['hl','Nombres de Ortsteile','text']],
+  info:[['Origen','ALKIS Berlin Ortsteile, Geoportal Berlin (Senatsverwaltung für Stadtentwicklung, Bauen und Wohnen)'],['Licencia','Datenlizenz Deutschland – Zero 2.0'],['Copia usada','GeoJSON con los identificadores ALKIS originales, redistribuido por Code for Germany; descargado el 5 dic 2026']],
+  links:[['https://gdi.berlin.de/geonetwork/srv/api/records/61bd3084-c4b0-34e4-9a00-01daabb315f5','Ficha oficial del conjunto de datos','Geodatensuche Berlin'],['https://gdi.berlin.de/services/wfs/alkis_ortsteile?request=GetCapabilities&service=WFS','Servicio oficial de descarga (WFS)','gdi.berlin.de'],['https://gdi.berlin.de/viewer/main/','Visor del Geoportal Berlin','Comparar sobre el mapa oficial'],['https://raw.githubusercontent.com/codeforgermany/click_that_hood/main/public/data/berlin.geojson','Archivo exacto usado','Repositorio click_that_hood, Code for Germany']],check:true},
+ {id:'vbbl',t:'Metro y tren',d:'Trazados de los datos de horarios del VBB',lay:[['U1','U1'],['U2','U2'],['U3','U3'],['U4','U4 (trazada con BBBike)'],['U5','U5'],['U6','U6'],['U7','U7'],['U8','U8'],['U9','U9'],['sb','S-Bahn']],
+  info:[['Origen','VBB Verkehrsverbund Berlin-Brandenburg, GTFS (actualización semanal)'],['Copia usada','vbb-shapes 4.16.0, 10 mar 2026'],['Licencia','No indicada en la página del VBB; vbb-shapes es ISC'],['Completado','U4 y tramos cortos de S41/S42, norte de U6 y S15 con BBBike'],['Colores','Tabla de colores de la BVG en Wikipedia; el VBB publica su propio archivo (no contrastado)']],
+  links:[['https://unternehmen.vbb.de/en/digital-services/datasets','Conjuntos de datos del VBB','GTFS, colores de línea, paradas'],['https://unternehmen.vbb.de/gtfs','Descarga oficial del GTFS','ZIP, semanal'],['https://mobilitydatabase.org/feeds/gtfs/mdb-782','Mobility Database','Control de calidad del feed'],['https://github.com/derhuerst/vbb-shapes','vbb-shapes en GitHub',''],['https://en.wikipedia.org/wiki/Module:Adjacent_stations/Berlin_U-Bahn','Colores de línea en Wikipedia','']]},
+ {id:'vbbs',t:'Estaciones',d:'Posición oficial de cada estación de U-Bahn y S-Bahn',lay:[['stn','Estaciones','dot']],
+  info:[['Origen','GTFS del VBB'],['Copia usada','vbb-stations 9.6.0, 10 nov 2026'],['Licencia','ISC (paquete)']],
+  links:[['https://github.com/derhuerst/vbb-stations','vbb-stations en GitHub',''],['https://unternehmen.vbb.de/en/digital-services/datasets','Datos originales del VBB','']]},
+ {id:'bbb',t:'Calles, agua y verde',d:'Base de datos de calles BBBike, convertida a coordenadas GPS',lay:[['hh','Avenidas principales','hh'],['h','Calles principales','h'],['sn','Calles secundarias','sn'],['rdl','Nombres de avenidas','text'],['wat','Ríos, canales y lagos','wat'],['grn','Parques, bosques y cementerios','grn'],['gly','Monumentos dibujados','dot']],
+  info:[['Origen','BBBike, de Slaven Rezić'],['Licencia','GNU GPL v2'],['Copia usada','Archivos strassen, wasserstrassen, flaechen y sehenswuerdigkeit, 5 dic 2026'],['Precisión','Conversión propia con 246 estaciones comunes; frente a 697 andenes oficiales, la mitad a menos de 26 m y el 75 % a menos de 52 m']],
+  links:[['https://github.com/eserte/bbbike/tree/master/data','Datos de BBBike','Archivos originales'],['https://github.com/eserte/bbbike/blob/master/data/README','Formato y licencia',''],['https://www.bbbike.de/','bbbike.de','']]},
+ {id:'lib',t:'Hitos',d:'Puntos de interés seleccionados; cada uno con su propia fuente',lay:[['hit','Hitos','dot']],info:[],links:[],lib:true}
+];
+const LAYKEYS=SRC.flatMap(g=>g.lay.map(l=>l[0]));
+
+const svg=document.getElementById('plan'),info=document.getElementById('info'),chips=document.getElementById('chips');
+let D=null,cur='moabit',vb=null,full=null,anim=0,hoodByName={},stations=[],PTS=[],live=false,sel=null,pick=false,formPt=null,editId=null,canWrite=null,db=null,uid=null,libFilter='all';
+const AA=null;
+let layers={};LAYKEYS.forEach(k=>layers[k]=true);
+try{const s=JSON.parse(localStorage.getItem('berlin-layers')||'{}');for(const k in s)if(k in layers)layers[k]=!!s[k]}catch(e){}
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const fmtM=m=>m<1000?Math.round(m/10)*10+' m':(m/1000).toFixed(1).replace('.',',')+' km';
+const grp=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+const fmtE=n=>n==null||n===''||isNaN(n)?'—':'€'+grp(n);
+const fmtD=s=>{if(!s)return'—';const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);return m?(+m[3])+' '+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][+m[2]-1]+' '+m[1]:esc(s)};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function pth(pts,close){let s='M'+pts[0][0]+' '+pts[0][1];for(let i=1;i<pts.length;i++)s+='L'+pts[i][0]+' '+pts[i][1];return close?s+'Z':s}
+const multi=(arr,close)=>arr.map(a=>pth(a,close)).join('');
+const sg=(x,y,inner,cls,attrs)=>'<g class="sc '+(cls||'')+'" data-x="'+x+'" data-y="'+y+'" '+(attrs||'')+'>'+inner+'</g>';
+function ringArea(r){let a=0;for(let i=0;i<r.length;i++){const p=r[i],q=r[(i+1)%r.length];a+=p[0]*q[1]-q[0]*p[1]}return a/2}
+function inRing(r,x,y){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[x1,y1]=r[i],[x2,y2]=r[j];if((y1>y)!==(y2>y)&&x<(x2-x1)*(y-y1)/(y2-y1)+x1)c=!c}return c}
+const proj=(la,lo)=>[(lo-D.meta.lon0)*D.meta.kx,(D.meta.lat0-la)*D.meta.ky];
+const unproj=(x,y)=>[D.meta.lat0-y/D.meta.ky,D.meta.lon0+x/D.meta.kx];
+function hoodAt(x,y){for(const h of D.hoods){const b=h.bb;if(x<b[0]||x>b[2]||y<b[1]||y>b[3])continue;let c=0;for(const r of h.r)if(inRing(r,x,y))c++;if(c%2)return h}return null}
+function segDist(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/((dx*dx+dy*dy)||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)}
+function lineDist(p,segs){let m=1e9;for(const s of segs)for(let i=0;i<s.length-1;i++){const d=segDist(p,s[i],s[i+1]);if(d<m)m=d}return m}
+function nearest(p){let b=null,bd=1e9;for(const t of stations){const d=dist(p,t.p);if(d<bd){bd=d;b=t}}return[b,bd]}
+
+const glyph={
+ tv:'<rect class="g1" x="-1.6" y="-30" width="3.2" height="30"/><circle class="g1" cx="0" cy="-20" r="5.5"/><rect class="g1" x="-.8" y="-38" width="1.6" height="9"/><rect class="g1" x="-5" y="-1.5" width="10" height="3" rx="1"/>',
+ gate:'<rect class="g1" x="-12" y="-14" width="24" height="3.5"/><rect class="g1" x="-10" y="-17.5" width="20" height="3"/><rect class="g1" x="-3" y="-23" width="6" height="5"/>'+[-10,-6,-2,2,6,10].map(x=>'<rect class="g1" x="'+(x-.9)+'" y="-10.5" width="1.8" height="10.5"/>').join('')+'<rect class="g1" x="-12.5" y="-1" width="25" height="2"/>',
+ col:'<rect class="g1" x="-2" y="-24" width="4" height="22"/><rect class="g1" x="-5.5" y="-4" width="11" height="4"/><path class="g1" d="M-4 -24 L0 -31 L4 -24 Z"/><rect class="g1" x="-3" y="-15" width="6" height="2"/>',
+ dome:'<rect class="g1" x="-14" y="-11" width="28" height="11"/><path class="g1" d="M-7 -11 A7 7 0 0 1 7 -11 Z"/><rect class="g2" x="-10" y="-7.5" width="3" height="5"/><rect class="g2" x="-1.5" y="-7.5" width="3" height="5"/><rect class="g2" x="7" y="-7.5" width="3" height="5"/>',
+ church:'<path class="g1" d="M-4 0 L-4 -20 L-1 -26 L1 -22 L3 -24 L4 -18 L4 0 Z"/><rect class="g1" x="6" y="-14" width="6" height="14"/><rect class="g1" x="-12" y="-9" width="7" height="9"/>'
+};
+const GLYPHS=[];Object.entries(HIT).forEach(([k,v])=>Array.isArray(v)&&v.forEach(h=>{if(GLY[h.n])GLYPHS.push(h)}));
+
+async function load(){
+  const r=await fetch('mapdata.json');if(!r.ok)throw new Error('http');
+  const len=+r.headers.get('content-length')||0;const rd=r.body.getReader();let got=0,chunks=[];
+  for(;;){const{done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;document.getElementById('loading').textContent='Cargando el plano… '+Math.round(got/1024)+' KB'+(len?' de '+Math.round(len/1024)+' KB':'')}
+  const buf=new Uint8Array(got);let o=0;for(const c of chunks){buf.set(c,o);o+=c.length}
+  return JSON.parse(new TextDecoder().decode(buf));
+}
+
+function build(){
+  const[x0,y0,x1,y1]=D.meta.bbox;full={x:x0,y:y0,w:x1-x0,h:y1-y0};
+  D.hoods.forEach(h=>{hoodByName[h.n]=h;h.area=Math.abs(h.r.reduce((s,r)=>s+ringArea(r),0));const xs=h.r.flat().map(p=>p[0]),ys=h.r.flat().map(p=>p[1]);h.bb=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]});
+  stations=D.stations;stations.forEach((t,i)=>t.i=i);
+  const kOf=n=>(K.find(k=>k.ot===n)||{}).id||'';
+  let s='<rect x="'+(x0-3000)+'" y="'+(y0-3000)+'" width="'+(x1-x0+6000)+'" height="'+(y1-y0+6000)+'" fill="var(--paper)"/>';
+  s+='<g id="hoods">'+D.hoods.map(h=>'<path class="hood'+(h.f?' f':'')+'" data-n="'+esc(h.n)+'" data-k="'+kOf(h.n)+'" fill-rule="evenodd" d="'+multi(h.r,true)+'"/>').join('')+'</g>';
+  s+='<g class="ng" id="L-grn"><path class="ce" d="'+multi(D.cem,true)+'"/><path class="fo" d="'+multi(D.forest,true)+'"/><path class="gr" d="'+multi(D.green,true)+'"/></g>';
+  s+='<g class="ng" id="L-wat"><path class="wp" d="'+multi(D.waterPoly,true)+'"/>'+D.waterLine.map(w=>'<path class="wl" stroke-width="'+w.w+'" d="'+pth(w.p)+'"/>').join('')+'</g>';
+  s+='<g class="ng" id="L-sn"><path class="s sn" d="'+multi(D.streets.N)+'"/></g>';
+  s+='<g class="ng" id="L-h"><path class="s shc" d="'+multi(D.streets.H)+'"/><path class="s sh" d="'+multi(D.streets.H)+'"/></g>';
+  s+='<g class="ng" id="L-hh"><path class="s shhc" d="'+multi(D.streets.HH)+'"/><path class="s shh" d="'+multi(D.streets.HH)+'"/></g>';
+  const sLines=Object.keys(D.lines).filter(l=>l[0]==='S'),uLines=Object.keys(D.lines).filter(l=>l[0]==='U').sort();
+  const sd=sLines.map(l=>multi(D.lines[l])).join('');
+  s+='<g id="L-sb"><path class="ln lnc" d="'+sd+'"/><path class="ln sb" d="'+sd+'"/><path class="ln sbi" d="'+sd+'"/><path class="lhit" data-line="S" d="'+sd+'"/></g>';
+  s+=uLines.map(l=>'<g id="L-'+l+'"><path class="ln lnc" d="'+multi(D.lines[l])+'"/><path class="ln lu2" data-l="'+l+'" stroke="'+ULC[l]+'" d="'+multi(D.lines[l])+'"/><path class="lhit" data-line="'+l+'" d="'+multi(D.lines[l])+'"/></g>').join('');
+  s+='<g class="ng" id="L-hb">'+D.hoods.map(h=>'<path class="hb'+(h.f?' f':'')+'" data-k="'+kOf(h.n)+'" d="'+multi(h.r,true)+'"/>').join('')+'</g>';
+  s+='<defs>'+D.labels.map((l,i)=>'<path id="rp'+i+'" d="'+pth(l.p)+'"/>').join('')+'</defs>';
+  s+='<g class="ng" id="L-rdl">'+D.labels.map((l,i)=>'<text class="rdl" data-len="'+l.L+'" data-n="'+l.n.length+'"><textPath href="#rp'+i+'" startOffset="50%" text-anchor="middle">'+esc(l.n)+'</textPath></text>').join('')+'</g>';
+  s+='<g id="L-stn">'+stations.map(t=>sg(t.p[0],t.p[1],'<circle r="'+(t.t==='S+U'?5.5:4.2)+'"/><text class="stl" x="8" y="4">'+esc(t.n)+'</text>','stn','data-s="'+t.i+'"')).join('')+'</g>';
+  s+='<g class="ng" id="L-hl">'+D.hoods.map(h=>sg(h.lp[0],h.lp[1],'<text class="hl '+(h.f?'f':'o')+'">'+esc(h.n)+'</text>','hlg','data-k="'+kOf(h.n)+'"')).join('')+'</g>';
+  s+='<g id="L-gly">'+GLYPHS.map((h,i)=>sg(h.p[0],h.p[1],'<rect class="gh" x="-16" y="-40" width="32" height="44"/>'+glyph[GLY[h.n]]+'<text y="13">'+esc(GLYN[h.n]||h.n)+'</text>','gl','data-g="'+i+'"')).join('')+'</g>';
+  s+='<g id="L-hit"></g><g id="L-prop"></g>';
+  s+='<g id="pickm"></g><g id="tip"></g>';
+  svg.innerHTML=s;
+  document.getElementById('legend').innerHTML=uLines.map(l=>'<span><i class="lu" style="background:'+ULC[l]+(l==='U4'?';color:#1a1700':'')+'">'+l+'</i></span>').join('')+
+   '<span><i class="lsw" style="background:repeating-linear-gradient(90deg,var(--sbahn) 0 4px,#fff 4px 6px,var(--sbahn) 6px 9px);height:6px"></i>S-Bahn</span><span><i class="lsw" style="background:var(--shh);outline:1.5px solid var(--shhc)"></i>Avenida principal</span><span><i class="lsw" style="background:transparent;border-top:3px solid var(--ink)"></i>Límite oficial</span><span><i class="dotk"></i>Hito</span>';
+  vb={...full};applyLayers();
+}
+
+function mpp(){return vb.w/(svg.clientWidth||800)}
+function paint(){
+  if(!vb)return;
+  const W=svg.clientWidth||800,Hh=svg.clientHeight||600;vb.h=vb.w*Hh/W;
+  svg.setAttribute('viewBox',vb.x.toFixed(1)+' '+vb.y.toFixed(1)+' '+vb.w.toFixed(1)+' '+vb.h.toFixed(1));
+  const m=mpp(),z=m>14?1:m>7?2:m>3.6?3:4;svg.dataset.z=z;
+  svg.querySelectorAll('.sc').forEach(g=>g.setAttribute('transform','translate('+g.dataset.x+' '+g.dataset.y+') scale('+m.toFixed(3)+')'));
+  svg.querySelectorAll('.stn').forEach(g=>{g.classList.toggle('hide',z<2&&!g.classList.contains('sel'));g.querySelector('text').classList.toggle('hide',z<4&&!g.classList.contains('sel'))});
+  svg.querySelectorAll('.hlg').forEach(g=>{if(g.querySelector('.o'))g.classList.toggle('hide',z<2)});
+  svg.querySelectorAll('.gl text').forEach(t=>t.classList.toggle('hide',z<2));
+  svg.querySelectorAll('.rdl').forEach(t=>{const fit=+t.dataset.len>(+t.dataset.n*6.6+30)*m;t.classList.toggle('hide',z<3||!fit);t.style.fontSize=(11.5*m).toFixed(2)+'px';t.style.strokeWidth=(3.5*m).toFixed(2)+'px'});
+  svg.querySelectorAll('.pt.h.dim').forEach(g=>g.classList.toggle('hide',z<3&&!g.classList.contains('sel')));
+  const nice=[50,100,200,500,1000,2000,5000],tgt=m*90,v=nice.reduce((a,b)=>Math.abs(b-tgt)<Math.abs(a-tgt)?b:a);
+  document.getElementById('scaleT').textContent=v>=1000?(v/1000)+' km':v+' m';document.getElementById('scaleB').style.width=(v/m).toFixed(0)+'px';
+}
+function clampV(t){const A=svg.clientHeight/svg.clientWidth;t.w=Math.max(500,Math.min(full.w*1.15,t.w));const cx=Math.max(full.x,Math.min(full.x+full.w,t.x+t.w/2)),cy=Math.max(full.y,Math.min(full.y+full.h,t.y+t.w*A/2));t.x=cx-t.w/2;t.y=cy-t.w*A/2;return t}
+function zoomTo(t,instant){
+  cancelAnimationFrame(anim);t=clampV({...t});
+  const from={...vb},red=matchMedia('(prefers-reduced-motion: reduce)').matches,t0=performance.now(),Dd=(instant||red)?0:520;
+  const step=now=>{const p=Dd?Math.min(1,(now-t0)/Dd):1,e=1-Math.pow(1-p,3);vb.x=from.x+(t.x-from.x)*e;vb.y=from.y+(t.y-from.y)*e;vb.w=from.w+(t.w-from.w)*e;paint();if(p<1)anim=requestAnimationFrame(step)};
+  anim=requestAnimationFrame(step);
+}
+function fitPts(pts,minW){
+  const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);let x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const A=svg.clientHeight/svg.clientWidth;let w=Math.max((x1-x0)*1.16,(y1-y0)*1.16/A,minW||0);
+  zoomTo({x:(x0+x1)/2-w/2,y:(y0+y1)/2-w*A/2,w});
+}
+function centerOn(p,w){const A=svg.clientHeight/svg.clientWidth;w=Math.min(vb.w,w||1600);zoomTo({x:p[0]-w/2,y:p[1]-w*A/2,w})}
+function zoomBy(f,cx,cy){if(cx==null){cx=vb.x+vb.w/2;cy=vb.y+vb.h/2}zoomTo({x:cx-(cx-vb.x)*f,y:cy-(cy-vb.y)*f,w:vb.w*f},true)}
+
+function applyLayers(){
+  for(const k of LAYKEYS){const g=svg.querySelector('#L-'+k);if(g)g.style.display=layers[k]?'':'none'}
+  try{localStorage.setItem('berlin-layers',JSON.stringify(layers))}catch(e){}
+  document.querySelectorAll('#groups input[data-l]').forEach(i=>i.checked=!!layers[i.dataset.l]);
+}
+
+/* ---------- library points ---------- */
+function ptXY(p){return proj(p.lat,p.lon)}
+function ptHood(p){const xy=ptXY(p);const h=hoodAt(xy[0],xy[1]);return h?h.n:''}
+function sortedPts(){return PTS.slice().sort((a,b)=>(a.t===b.t?0:a.t==='hito'?-1:1)||String(a.n).localeCompare(String(b.n),'es'))}
+function hitosOf(ot){return sortedPts().filter(p=>p.t==='hito'&&p._h===ot)}
+function renderPts(){
+  if(!D)return;
+  PTS.forEach(p=>{p._xy=ptXY(p);p._h=ptHood(p)});
+  const k=K.find(b=>b.id===cur);const ot=k?k.ot:'';
+  const num={};hitosOf(ot).forEach((p,i)=>num[p.id]=i+1);
+  svg.querySelector('#L-hit').innerHTML=PTS.filter(p=>p.t==='hito').map(p=>{const n=num[p.id];return sg(p._xy[0].toFixed(1),p._xy[1].toFixed(1),n?'<circle r="13"/><text>'+n+'</text>':'<circle r="6.5"/>','pt h'+(n?'':' dim')+(sel&&sel.id===p.id?' sel':''),'data-p="'+esc(p.id)+'"')}).join('');
+  svg.querySelector('#L-prop').innerHTML=PTS.filter(p=>p.t==='prop').map(p=>sg(p._xy[0].toFixed(1),p._xy[1].toFixed(1),'<rect x="-11" y="-11" width="22" height="22" rx="4"/><text>€</text>','pt p'+(sel&&sel.id===p.id?' sel':''),'data-p="'+esc(p.id)+'"')).join('');
+  paint();
+}
+
+/* ---------- info cards (Mirar) ---------- */
+function renderChips(){chips.innerHTML=K.map(k=>'<button class="chip" data-id="'+k.id+'" aria-current="'+(k.id===cur)+'">'+esc(k.ot)+'</button>').join('')}
+function hiStation(i){svg.querySelectorAll('.stn').forEach(g=>g.classList.toggle('sel',+g.dataset.s===i))}
+function hiLine(l){svg.querySelectorAll('.ln').forEach(p=>p.classList.remove('hl2'));if(l==='S')svg.querySelectorAll('#L-sb .sb').forEach(p=>p.classList.add('hl2'));else if(l)svg.querySelectorAll('.lu2[data-l="'+l+'"]').forEach(p=>p.classList.add('hl2'))}
+function setHood(name){
+  svg.querySelectorAll('.hood').forEach(p=>p.classList.toggle('on',p.dataset.n===name));
+  svg.querySelectorAll('.hb').forEach((p,i)=>p.classList.toggle('on',!!D.hoods[i]&&D.hoods[i].n===name));
+  svg.querySelectorAll('.hlg').forEach((g,i)=>g.querySelector('text').classList.toggle('on',!!D.hoods[i]&&D.hoods[i].n===name))}
+function clearSel(){if(!D)return;hiStation(-1);hiLine(null);svg.querySelector('#tip').innerHTML=''}
+function nearTxt(p){const[t,d]=nearest(p);return t?fmtM(d)+' de '+esc(t.t)+' '+esc(t.n):'—'}
+function back(){const k=K.find(b=>b.id===cur);return k?'<button class="back" data-back="1">← Volver a '+esc(k.ot)+'</button>':''}
+function showBarrio(id,zoom){
+  const k=K.find(b=>b.id===id)||K[2];cur=k.id;sel={kind:'barrio',id:k.id};renderChips();
+  if(!D){info.innerHTML='<div class="sh-head"><h2>'+esc(k.ot)+'</h2><p class="tag">'+esc(k.tag)+'</p></div>';return}
+  clearSel();setHood(k.ot);renderPts();
+  const h=hoodByName[k.ot];if(zoom)fitPts(h.r.flat());
+  const stIn=stations.filter(t=>{let c=0;for(const r of h.r)if(inRing(r,t.p[0],t.p[1]))c++;return c%2});
+  const nU=stIn.filter(t=>t.t!=='S').length,nS=stIn.filter(t=>t.t!=='U').length;
+  const hs=hitosOf(k.ot),ps=sortedPts().filter(p=>p.t==='prop'&&p._h===k.ot);
+  info.innerHTML='<div class="sh-head"><p class="kicker">Barrio · Ortsteil oficial</p><h2>'+esc(k.ot)+'</h2><p class="tag">'+esc(k.tag)+'</p></div>'+
+  '<div class="stats"><div class="stat"><b>'+esc(k.buy)+'</b><span>compra €/m² <em>(estimado)</em></span></div><div class="stat"><b>'+esc(k.rent)+'</b><span>alquiler €/m² <em>(estimado)</em></span></div>'+
+  '<div class="stat"><b>'+(h.area/1e6).toFixed(1).replace('.',',')+' km²</b><span>superficie oficial</span></div><div class="stat"><b>'+nU+' U · '+nS+' S</b><span>estaciones dentro del límite</span></div><div class="stat"><b>'+hs.length+'</b><span>hitos</span></div></div>'+
+  '<div class="sh-body"><ul class="vibes">'+k.vibe.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul><p class="res">'+esc(k.res)+'</p>'+
+  '<h3>Hitos</h3>'+(hs.length?'<ol class="items">'+hs.map((p,i)=>'<li><button class="it" data-p="'+esc(p.id)+'"><span class="num">'+(i+1)+'</span><span><strong>'+esc(p.n)+'</strong><small>'+esc(p.d)+'</small></span></button></li>').join('')+'</ol>':'<p class="note">Todavía no hay hitos en este barrio.</p>')+
+  '<p class="note">Precios por m² estimados a partir de anuncios de 2026; superficie y estaciones calculadas con el límite oficial.</p></div>';
+}
+function showPoint(p,center){
+  sel={kind:'pt',id:p.id};clearSel();renderPts();
+  const h=p._h,k=K.find(b=>b.ot===h);if(k&&k.id!==cur){cur=k.id;setHood(h);renderPts()}renderChips();
+  if(center)centerOn(p._xy,2200);
+  const isP=p.t==='prop',ppm=isP&&p.precio&&p.m2?p.precio/p.m2:null,su=safeUrl(p.srcU),au=safeUrl(p.url);
+  const vcls=p.ver==='verificado'?'ok':p.ver==='caducado'?'':'warn';
+  info.innerHTML='<div class="sh-head">'+back()+'<p class="kicker">'+(isP?'Propiedad':'Hito · '+esc(CATS[p.cat]||'Otro'))+'</p><h2>'+esc(p.n)+'</h2><p class="tag">'+esc(h||'Fuera de los Ortsteile del plano')+'</p></div>'+
+  (isP?'<div class="stats"><div class="stat"><b>'+fmtE(p.precio)+'</b><span>'+(p.op==='alquiler'?'alquiler mensual':'precio de venta')+'</span></div><div class="stat"><b>'+(p.m2?String(p.m2).replace('.',',')+' m²':'—')+'</b><span>superficie</span></div><div class="stat"><b>'+(ppm?fmtE(ppm):'—')+'</b><span>por m²</span></div></div>':'')+
+  '<div class="sh-body">'+(p.d?'<p class="res">'+esc(p.d)+'</p>':'')+'<dl class="facts">'+
+  (isP?'<dt>Dirección</dt><dd>'+esc(p.dir||'—')+'</dd><dt>Ambientes</dt><dd>'+esc(p.amb||'—')+'</dd><dt>Planta</dt><dd>'+esc(p.planta||'—')+'</dd><dt>Anuncio</dt><dd>'+esc(EST[p.est]||'—')+(au?' · <a href="'+esc(au)+'" rel="noopener">ver anuncio</a>':'')+'</dd>':'')+
+  '<dt>Estación</dt><dd>'+nearTxt(p._xy)+'</dd>'+
+  '<dt>Fuente</dt><dd>'+(su?'<a href="'+esc(su)+'" rel="noopener">'+esc(p.srcN||su)+'</a>':esc(p.srcN||'Sin fuente indicada'))+'</dd><dt>Consultada</dt><dd>'+fmtD(p.fecha)+'</dd>'+
+  '<dt>Verificación</dt><dd><span class="pill '+vcls+'">'+esc(VER[p.ver]||'Por verificar')+'</span></dd><dt>Añadido por</dt><dd>'+esc(p.by||'Anónimo')+' · '+fmtD(p.editado||p.creado)+'</dd>'+
+  '<dt>Coordenadas</dt><dd>'+(+p.lat).toFixed(5)+', '+(+p.lon).toFixed(5)+'</dd></dl></div>';
+}
+function showStation(i){
+  const t=stations[i];sel={kind:'stn',id:i};clearSel();hiStation(i);renderChips();
+  const ls=Object.keys(D.lines).filter(l=>lineDist(t.p,D.lines[l])<90);
+  const U=ls.filter(l=>l[0]==='U').sort(),S=ls.filter(l=>l[0]==='S').sort((a,b)=>parseInt(a.slice(1))-parseInt(b.slice(1)));const h=hoodAt(t.p[0],t.p[1]);
+  info.innerHTML='<div class="sh-head">'+back()+'<p class="kicker">Estación · datos VBB</p><h2>'+esc(t.n)+'</h2><p class="tag">'+esc(t.t==='S+U'?'S-Bahn y U-Bahn':t.t==='U'?'U-Bahn':'S-Bahn')+(h?' · '+esc(h.n):'')+'</p></div><div class="sh-body"><dl class="facts">'+
+  '<dt>Líneas</dt><dd>'+(U.map(l=>'<span class="lu" style="background:'+ULC[l]+(l==='U4'?';color:#1a1700':'')+'">'+l+'</span>').join(' ')||'')+(S.length?' '+S.map(l=>'<span class="lu" style="background:var(--sbahn)">'+l+'</span>').join(' '):'')+'</dd>'+
+  '<dt>Identificador</dt><dd>'+esc(t.id)+'</dd></dl><p class="note">Líneas calculadas: las que pasan a menos de 90 m de la estación en el trazado oficial.</p></div>';
+}
+function showLine(l){
+  sel={kind:'line',id:l};clearSel();hiLine(l);renderChips();
+  const segs=l==='S'?Object.keys(D.lines).filter(x=>x[0]==='S').flatMap(x=>D.lines[x]):D.lines[l];
+  const st=stations.filter(t=>(l==='S'?t.t!=='U':t.t!=='S')&&lineDist(t.p,segs)<90);
+  const src=l==='S'?'VBB, completado con BBBike en tramos cortos':D.lineSrc[l]==='VBB'?'VBB (trazado oficial)':D.lineSrc[l]==='BBBike'?'BBBike (no está en la copia del VBB)':'VBB, completado con BBBike en tramos cortos';
+  info.innerHTML='<div class="sh-head">'+back()+'<p class="kicker">Línea</p><h2>'+(l==='S'?'S-Bahn':'<span class="lu" style="font-size:22px;height:32px;min-width:44px;background:'+ULC[l]+(l==='U4'?';color:#1a1700':'')+'">'+l+'</span> U-Bahn')+'</h2><p class="tag">'+st.length+' estaciones dentro del plano</p></div><div class="sh-body"><dl class="facts"><dt>Trazado</dt><dd>'+esc(src)+'</dd></dl><h3>Estaciones</h3><p class="res" style="font-size:15px">'+st.map(t=>esc(t.n)).join(' · ')+'</p></div>';
+}
+function showGlyph(i){
+  const g=GLYPHS[i];sel={kind:'gly',id:i};clearSel();renderChips();const h=hoodAt(g.p[0],g.p[1]);
+  info.innerHTML='<div class="sh-head">'+back()+'<p class="kicker">Monumento dibujado · capa fija</p><h2>'+esc(GLYN[g.n]||g.n)+'</h2><p class="tag">'+esc(h?h.n:'')+'</p></div><div class="sh-body"><dl class="facts"><dt>Posición</dt><dd>'+esc(g.src)+'</dd><dt>Coordenadas</dt><dd>'+g.ll[0].toFixed(5)+', '+g.ll[1].toFixed(5)+'</dd><dt>Estación</dt><dd>'+nearTxt(g.p)+'</dd></dl></div>';
+}
+function showHood(n){
+  const k=K.find(b=>b.ot===n);if(k)return showBarrio(k.id,true);
+  const h=hoodByName[n];sel={kind:'hood',id:n};clearSel();setHood(n);renderChips();fitPts(h.r.flat());
+  const stIn=stations.filter(t=>{let c=0;for(const r of h.r)if(inRing(r,t.p[0],t.p[1]))c++;return c%2});
+  info.innerHTML='<div class="sh-head"><p class="kicker">Ortsteil oficial · fuera de la selección</p><h2>'+esc(n)+'</h2></div><div class="stats"><div class="stat"><b>'+(h.area/1e6).toFixed(1).replace('.',',')+' km²</b><span>superficie dentro del plano</span></div><div class="stat"><b>'+stIn.length+'</b><span>estaciones dentro del límite</span></div></div><div class="sh-body"><p class="note">No forma parte de los diez barrios estudiados; se muestra su límite oficial como referencia.</p></div>';
+}
+function showAA(){
+}
+
+/* ---------- filter panel ---------- */
+function layerCount(k){if(!D)return'';if(k==='stn')return stations.length;if(k==='hit')return PTS.filter(p=>p.t==='hito').length;if(k==='prop')return PTS.filter(p=>p.t==='prop').length;if(k==='hb'||k==='hl')return D.hoods.length;if(k==='gly')return GLYPHS.length;if(k==='hh')return D.streets.HH.length+' tramos';if(k==='h')return D.streets.H.length+' tramos';if(k==='sn')return D.streets.N.length+' tramos';if(k==='rdl')return D.labels.length;return''}
+function swatch(k,kind){if(ULC[k])return'background:'+ULC[k];if(k==='sb')return'background:repeating-linear-gradient(90deg,var(--sbahn) 0 5px,#fff 5px 7px)';if(k==='hh')return'background:var(--shh);outline:1.5px solid var(--shhc)';if(k==='h')return'background:var(--sh);outline:1.5px solid var(--shc)';if(k==='sn')return'background:var(--sn);outline:1px solid var(--line)';if(k==='wat')return'background:var(--water)';if(k==='grn')return'background:var(--green)';if(k==='hb')return'background:transparent;border-top:3px solid var(--ink);height:0';if(k==='prop')return'background:var(--flat);width:14px;height:14px';if(k==='aa')return'background:#fff;border:3px solid var(--flat);width:14px;height:14px;border-radius:50%';if(k==='hit'||k==='stn'||k==='gly')return'background:var(--ink);width:14px;height:14px;border-radius:50%';return'background:var(--line);height:4px'}
+function renderGroups(){
+  const areas=D?K.map(k=>{const h=hoodByName[k.ot];const a=h.area/1e6,r=AREAREF[k.ot];return'<tr><td>'+esc(k.ot)+'</td><td class="r">'+a.toFixed(2).replace('.',',')+'</td><td class="r">'+String(r).replace('.',',')+'</td><td class="r">'+((a/r-1)*100).toFixed(1).replace('.',',')+' %</td></tr>'}).join(''):'';
+  document.getElementById('groups').innerHTML=SRC.map(g=>'<article class="card grp"><header><h3>'+esc(g.t)+'</h3><p>'+esc(g.d)+'</p></header>'+
+   g.lay.map(l=>'<label class="lay"><input type="checkbox" data-l="'+l[0]+'"'+(layers[l[0]]?' checked':'')+'><i class="sw" style="'+swatch(l[0])+'"></i><span>'+esc(l[1])+'</span><span class="c">'+esc(layerCount(l[0]))+'</span></label>').join('')+
+   (g.lib?'<details open><summary>Fuente de cada punto</summary><div class="src"><p style="margin:0 0 8px">Cada hito lleva su propia fuente, fecha de consulta y estado de verificación. Tócalo en el mapa para verla.</p></div></details>':
+   '<details><summary>Fuente original y verificación</summary><div class="src"><dl>'+g.info.map(i=>'<dt>'+esc(i[0])+'</dt><dd>'+esc(i[1])+'</dd>').join('')+'</dl><ul class="links">'+g.links.map(l=>'<li><a href="'+esc(l[0])+'" rel="noopener">'+esc(l[1])+'</a>'+(l[2]?'<span>'+esc(l[2])+'</span>':'')+'</li>').join('')+'</ul>'+
+   (g.check?'<p style="margin:8px 0 2px;font-weight:600">Control: superficie calculada frente a la publicada</p><table class="cmp"><thead><tr><th>Ortsteil</th><th class="r">Calculada km²</th><th class="r">Publicada</th><th class="r">Dif.</th></tr></thead><tbody>'+areas+'</tbody></table><p class="note" style="margin:0">Referencia: <a href="https://www.berlinstadtservice.de/xinh/Ortsteile_von_Berlin.html" rel="noopener">listado de Ortsteile de berlinstadtservice.de</a> (sin fecha). La diferencia de alrededor de 1 % viene de la proyección plana.</p>':'')+'</div></details>')+'</article>').join('');
+}
+
+/* ---------- public version: no library editing ---------- */
+function setAccess(){}
+function renderLib(){}
+function setPick(on){pick=false}
+function updLoc(){}
+const libList=null,formEl=null;
+
+/* ---------- tabs & routing ---------- */
+const TABS=['mirar','filtrar'];let tab='mirar';
+function showTab(t){tab=t;TABS.forEach(n=>{const on=n===t;document.getElementById('p-'+n).hidden=!on;const b=document.getElementById('t-'+n);b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1});if(t!=='biblioteca')setPick(false);if(t==='filtrar')renderGroups();if(t==='biblioteca')renderLib();requestAnimationFrame(paint)}
+function go(id){if(location.hash.slice(1)!==id)location.hash=id;else{showTab('mirar');showBarrio(id,true)}}
+function route(){const id=location.hash.slice(1);if(TABS.includes(id)){showTab(id);return}if(K.some(k=>k.id===id)){showTab('mirar');showBarrio(id,!!D)}}
+
+/* ---------- map events ---------- */
+let ptrs=new Map(),drag=null,moved=false;
+const toW=(cx,cy)=>{const r=svg.getBoundingClientRect();return[vb.x+(cx-r.left)/r.width*vb.w,vb.y+(cy-r.top)/r.height*vb.h]};
+svg.addEventListener('pointerdown',e=>{if(!vb)return;svg.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);moved=false;cancelAnimationFrame(anim);
+  if(ptrs.size===1)drag={x:e.clientX,y:e.clientY,vx:vb.x,vy:vb.y};else if(ptrs.size===2){const[a,b]=[...ptrs.values()];drag={pinch:Math.hypot(a[0]-b[0],a[1]-b[1]),w:vb.w,c:toW((a[0]+b[0])/2,(a[1]+b[1])/2)}}});
+svg.addEventListener('pointermove',e=>{if(!drag||!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptrs.size===2&&drag.pinch){const[a,b]=[...ptrs.values()];const f=drag.pinch/Math.hypot(a[0]-b[0],a[1]-b[1]);const w=Math.max(500,Math.min(full.w*1.15,drag.w*f));const r=svg.getBoundingClientRect();vb.w=w;vb.h=w*r.height/r.width;vb.x=drag.c[0]-((a[0]+b[0])/2-r.left)/r.width*w;vb.y=drag.c[1]-((a[1]+b[1])/2-r.top)/r.height*vb.h;moved=true;paint();return}
+  const r=svg.getBoundingClientRect(),dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>4){moved=true;svg.classList.add('drag')}
+  if(moved&&!drag.pinch){vb.x=drag.vx-dx/r.width*vb.w;vb.y=drag.vy-dy/r.height*vb.h;paint()}});
+const up=e=>{ptrs.delete(e.pointerId);svg.classList.remove('drag');if(ptrs.size===0)drag=null;else if(ptrs.size===1){const[a]=[...ptrs.values()];drag={x:a[0],y:a[1],vx:vb.x,vy:vb.y}}};
+svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+svg.addEventListener('wheel',e=>{if(!vb)return;e.preventDefault();const[cx,cy]=toW(e.clientX,e.clientY);zoomBy(Math.exp(e.deltaY*0.0015),cx,cy)},{passive:false});
+svg.addEventListener('dblclick',e=>{if(!vb)return;const[cx,cy]=toW(e.clientX,e.clientY);zoomBy(0.5,cx,cy)});
+svg.addEventListener('click',e=>{if(moved||!D)return;
+  if(pick){const[x,y]=toW(e.clientX,e.clientY);formPt=unproj(x,y);setPick(false);updLoc();const b=document.getElementById('pickBtn');if(b)b.textContent='Cambiar en el mapa';formEl.scrollIntoView({block:'nearest'});return}
+  const pt=e.target.closest('.pt');
+  if(pt){const p=PTS.find(x=>x.id===pt.dataset.p);if(!p)return;if(tab==='biblioteca'){sel={kind:'pt',id:p.id};renderPts();renderLib();const li=libList.querySelector('.sel');if(li)li.scrollIntoView({block:'nearest'});return}showTab('mirar');return showPoint(p)}
+  if(tab!=='mirar')showTab('mirar');
+  const st=e.target.closest('.stn');if(st)return showStation(+st.dataset.s);
+  const g=e.target.closest('.gl');if(g)return showGlyph(+g.dataset.g);
+  if(e.target.closest('.aa'))return showAA();
+  const ln=e.target.closest('.lhit');if(ln)return showLine(ln.dataset.line);
+  const h=e.target.closest('.hood');if(h){const k=h.dataset.k;if(k)return go(k);return showHood(h.dataset.n)}});
+document.getElementById('zin').addEventListener('click',()=>vb&&zoomBy(0.6));
+document.getElementById('zout').addEventListener('click',()=>vb&&zoomBy(1/0.6));
+document.getElementById('allbtn').addEventListener('click',()=>vb&&zoomTo({...full}));
+chips.addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)go(b.dataset.id)});
+info.addEventListener('click',e=>{const b=e.target.closest('[data-back]');if(b)return showBarrio(cur,true);const it=e.target.closest('.it');if(it){const p=PTS.find(x=>x.id===it.dataset.p);if(p)showPoint(p,true)}});
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;const t=b.dataset.tab,target=t==='mirar'?cur:t;if(location.hash.slice(1)===target)showTab(t);else location.hash=target});
+document.querySelector('.tabs').addEventListener('keydown',e=>{if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;const i=TABS.indexOf(document.activeElement.dataset.tab);if(i<0)return;const n=TABS[(i+(e.key==='ArrowRight'?1:TABS.length-1))%TABS.length];document.getElementById('t-'+n).focus();const tg=n==='mirar'?cur:n;if(location.hash.slice(1)===tg)showTab(n);else location.hash=tg});
+document.getElementById('groups').addEventListener('change',e=>{const i=e.target.closest('input[data-l]');if(!i)return;layers[i.dataset.l]=i.checked;applyLayers()});
+document.getElementById('allOn').addEventListener('click',()=>{LAYKEYS.forEach(k=>layers[k]=true);applyLayers()});
+document.getElementById('allOff').addEventListener('click',()=>{LAYKEYS.forEach(k=>layers[k]=false);applyLayers()});
+const ro=new ResizeObserver(()=>paint());ro.observe(svg);
+
+/* ---------- start ---------- */
+function setPts(arr){PTS=arr;if(D){PTS.forEach(p=>{p._xy=ptXY(p);p._h=ptHood(p)})}renderPts();if(tab==='biblioteca')renderLib();if(tab==='filtrar')renderGroups();if(sel&&sel.kind==='barrio')showBarrio(cur,false);else if(sel&&sel.kind==='pt'){const p=PTS.find(x=>x.id===sel.id);if(p&&tab==='mirar')showPoint(p);else if(!p&&tab==='mirar')showBarrio(cur,false)}}
+const seedArr=Object.entries(SEED).map(([id,d])=>Object.assign({id},d));
+const startId=location.hash.slice(1),hasStart=K.some(k=>k.id===startId);
+showTab(TABS.includes(startId)?startId:'mirar');showBarrio(hasStart?startId:'moabit',false);setAccess();
+load().then(d=>{D=d;build();document.getElementById('loading').remove();setPts(PTS.length?PTS:seedArr);paint();showBarrio(cur,hasStart);if(tab==='filtrar')renderGroups();if(tab==='biblioteca')renderLib()}).catch(()=>{document.getElementById('loading').textContent='No se pudo cargar el plano. Recarga la página.'});
+window.addEventListener('hashchange',route);
+}
+</script>
+</body>
+</html>
